@@ -15,13 +15,13 @@ android {
         applicationId = "org.ttpod.recreation"
         minSdk = 23
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.5.0"
+        versionCode = 11
+        versionName = "0.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "boomtrack"
     }
     buildFeatures { viewBinding = true }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17; isCoreLibraryDesugaringEnabled = true }
     signingConfigs {
         if (releaseSigningReady) create("boomtrackRelease") {
             storeFile = releaseStoreFile
@@ -55,6 +55,8 @@ dependencies {
     implementation(libs.appcompat); implementation(libs.activity); implementation(libs.lifecycle)
     implementation(libs.coroutines.android); implementation(libs.room.runtime)
     implementation(libs.sqlite)
+    implementation(libs.newpipe.extractor)
+    coreLibraryDesugaring(libs.desugar.jdk.nio)
     ksp(libs.room.compiler)
     testImplementation(libs.junit)
     androidTestImplementation(libs.test.runner); androidTestImplementation(libs.test.junit)

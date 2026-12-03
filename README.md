@@ -2,8 +2,8 @@
 
 A private, offline-first Android music player based on the remembered TTPod 8.4.1
 local-player experience. Original TTPod code, APKs and artwork are not part of the app.
-Online music catalogue and audio downloads are outside the current product scope.
-Network access is limited to explicit lyric lookup and user-initiated skin downloads.
+The optional Discovery page searches YouTube through NewPipe Extractor and can play or
+download a selected audio stream. Local listening remains available without network.
 
 - [Approved implementation plan](docs/IMPLEMENTATION_PLAN.md)
 - [Independent plan reviews](docs/PLAN_REVIEW.md)
@@ -12,6 +12,8 @@ Network access is limited to explicit lyric lookup and user-initiated skin downl
 - [8.4.1 interface comparison and remaining differences](docs/acceptance/UI_FIDELITY.md)
 - [Reference baseline](docs/REFERENCE_VERSION.md)
 - [0.5.0 development acceptance and remaining work](docs/acceptance/VERSION_0_5_0.md)
+- [Online music implementation plan](docs/ONLINE_MUSIC_PLAN.md)
+- [Third-party dependency and license notes](docs/THIRD_PARTY.md)
 
 Three modules: `domain` (pure Kotlin parser/state), `playback` (Media3 service),
 and `app` (Views, library access and Room). The product name is boomtrack. The

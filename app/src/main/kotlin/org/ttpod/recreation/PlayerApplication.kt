@@ -10,6 +10,14 @@ import org.ttpod.recreation.domain.*
 import org.ttpod.recreation.playback.PlaybackDependencies
 
 class PlayerApplication : Application(), PlaybackDependencies {
+    override fun onCreate() {
+        super.onCreate()
+        val prefs = getSharedPreferences("online-download", MODE_PRIVATE)
+        prefs.getString("pendingUri", null)?.let { raw ->
+            runCatching { contentResolver.delete(android.net.Uri.parse(raw), null, null) }
+            prefs.edit().remove("pendingUri").apply()
+        }
+    }
     val db by lazy { Room.databaseBuilder(this, LibraryDatabase::class.java, "library.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3).build() }
     val library by lazy { LibraryRepository(this, db.library()) }
     override val queueStore: QueueStore by lazy {

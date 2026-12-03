@@ -61,9 +61,13 @@ class PlaybackService : MediaSessionService() {
                 return super.onConnect(session, controller)
             }
             override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo, items: List<MediaItem>): ListenableFuture<List<MediaItem>> {
-                // The first build only accepts content URIs supplied by its own UI.
+                // Only this app may submit a remote stream, and only for a YouTube source.
                 val safe = if (controller.packageName == packageName) items.filter {
-                    it.localConfiguration?.uri?.scheme == "content"
+                    val uri = it.localConfiguration?.uri
+                    uri?.scheme == "content" || (uri?.scheme == "https" &&
+                        uri.host?.lowercase()?.let { host -> host == "googlevideo.com" || host.endsWith(".googlevideo.com") } == true &&
+                        it.mediaId.startsWith("online:") &&
+                        it.mediaMetadata.extras?.getString("sourceUrl")?.startsWith("https://www.youtube.com/watch?") == true)
                 } else emptyList()
                 return Futures.immediateFuture(safe)
             }
@@ -95,7 +99,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
         scope.launch {
-            val restored = runCatching { store.load() }.getOrNull()
+            val restored = runCatching { store.load()?.let(QueueRules::localOnly) }.getOrNull()
             if (player.mediaItemCount == 0 && restored != null && restored.tracks.isNotEmpty()) {
                 val items = restored.tracks.filter { Uri.parse(it.uri).scheme == "content" }.map { it.toMediaItem() }
                 if (items.isNotEmpty()) {
@@ -130,10 +134,10 @@ class PlaybackService : MediaSessionService() {
             order.add(window)
             window = timeline.getNextWindowIndex(window, Player.REPEAT_MODE_OFF, true)
         }
-        val snapshot = QueueSnapshot((0 until player.mediaItemCount).map {
+        val snapshot = QueueRules.localOnly(QueueSnapshot((0 until player.mediaItemCount).map {
             val item = player.getMediaItemAt(it)
             QueueTrack(item.mediaId, item.localConfiguration?.uri.toString(), item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty())
-        }, player.currentMediaItemIndex.coerceAtLeast(0), player.currentPosition.coerceAtLeast(0), player.repeatMode, player.shuffleModeEnabled, shuffleOrder = order)
+        }, player.currentMediaItemIndex.coerceAtLeast(0), player.currentPosition.coerceAtLeast(0), player.repeatMode, player.shuffleModeEnabled, shuffleOrder = order))
         scope.launch { saveMutex.withLock { runCatching { store.save(snapshot) } } }
     }
 

@@ -42,7 +42,7 @@ The approved plan and review hashes remain unchanged.
   media files remain external and missing URIs are reported during restore.
 - A user-granted music folder can now be indexed recursively without copying the audio;
   its durable document grant supports later playback and rescanning.
-- The active 0.5 scope is local-music-first. Online music streaming/download is deferred.
+- The active 0.6 scope adds optional YouTube search, stream playback, and audio download while keeping local music usable offline.
   Two original skin packages are published for one-tap HTTPS installation.
 
 ## Verified
@@ -62,5 +62,4 @@ The user accepted the current visual direction. The old app's saved private lyri
 and skin files need review before its removal. Current-Android coverage,
 accessible large-text interaction, 10k-track scale,
 long Bluetooth/screen-off listening, and measured EQ headroom/power remain.
-Floating lyrics remain unimplemented. Online music providers and downloads are
-deferred by user decision.
+Floating lyrics remain unimplemented. Online music is in 0.6 acceptance; signed-release download and long background behavior are still open. See [0.6.0 acceptance](acceptance/VERSION_0_6_0.md).

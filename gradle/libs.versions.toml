@@ -5,6 +5,7 @@ ksp = "2.3.12"
 media3 = "1.11.1"
 room = "2.8.5"
 coroutines = "1.10.2"
+newpipe = "v0.27.1"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -19,6 +20,8 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 sqlite = { module = "androidx.sqlite:sqlite", version = "2.5.2" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+newpipe-extractor = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
+desugar-jdk-nio = { module = "com.android.tools:desugar_jdk_libs_nio", version = "2.1.5" }
 appcompat = { module = "androidx.appcompat:appcompat", version = "1.7.1" }
 activity = { module = "androidx.activity:activity-ktx", version = "1.10.1" }
 lifecycle = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version = "2.9.4" }

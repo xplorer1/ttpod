@@ -1,0 +1,43 @@
+# Online music in boomtrack: implementation plan
+
+Status: implementation in progress, 2026-12-03. Debug phone testing has confirmed YouTube search, stream resolution, Media3 playback, and one M4A download. Signed release acceptance remains open.
+
+## Outcome and scope
+
+From boomtrack, search an online catalogue, tap a result to play it immediately through the existing player, or download its audio so it appears in the local library. Preserve offline local playback and the current classic interface. Start with YouTube results; NewPipe Extractor does not document YouTube Music as a separate supported service, so that is a later spike rather than a first-slice promise. Do not promise that every result is playable or downloadable. Do not build a server, account system, recommendation feed, video player, or broad yt-dlp command UI.
+
+The user's instruction is to prioritize this narrow journey over extensive reliability work. A failed request still needs a clear error and retry action; it must not break local playback or corrupt the queue.
+
+## Component decision
+
+- Use [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) for search and audio-stream resolution. It is a library, unlike the full NewPipe app. Its supported sites include YouTube, SoundCloud, Bandcamp, PeerTube, and media.ccc.de; only one catalogue is in the initial scope.
+- Use boomtrack's existing Media3 `PlaybackService` for playback. Resolve a fresh audio URL when Play is tapped. Keep the stable source page/video URL and provider ID as the remote item identity; never treat an expiring media URL as durable library data.
+- Download the selected audio stream into Android's Music collection through `MediaStore`, with a visible progress/cancel state. Import the completed item through the existing library scan. Start with the source audio format supported by Media3; transcoding and embedded artwork are later work, not hidden dependencies.
+- Seal and YTDLnis are yt-dlp based Android downloaders, useful as references for download UX. Do not embed either complete app. No yt-dlp, Python, FFmpeg, server, or webview is required for the first slice. yt-dlp remains a separate fallback decision only if an actual target result cannot be served by NewPipe Extractor.
+- NewPipe Extractor is GPL-3.0-or-later. Before distributing a build with it, record dependency/version and notices, and make boomtrack's corresponding source available under compatible terms. Do not copy NewPipe branding or artwork. Check the exact release's dependency requirements and published artifact before pinning a version.
+
+## Current code seams
+
+- `app/src/main/kotlin/org/ttpod/recreation/LibraryPages.kt` has local search and placeholder download routes. Add a separate Online search destination, rather than silently mixing remote results into local search.
+- `app/src/main/kotlin/org/ttpod/recreation/MainActivity.kt` owns navigation, queue actions, and the `MediaController`. It currently wires download buttons to an unavailable message and builds playable queues from local `Track` records.
+- `playback/src/main/kotlin/org/ttpod/recreation/playback/PlaybackService.kt` uses Media3 and currently accepts only `content:` media items from its own controller. A narrowly scoped remote path is required; allowing arbitrary HTTP items from any controller would widen the trust boundary.
+- `app/src/main/kotlin/org/ttpod/recreation/LibraryDatabase.kt` stores local tracks, playlists, and queue data. Remote search hits must not be inserted as local tracks. A completed download gets a local `content:` URI and is then treated like other local music.
+- `app/src/main/AndroidManifest.xml` already requests `INTERNET` for explicit lyric/skin actions. The online page must be user initiated; local startup and playback remain usable without connectivity.
+
+## Work phases and gates
+
+1. **Dependency and contract spike.** Pin a NewPipe Extractor release from JitPack. This app has `minSdk` 23 and a minified release: add the extractor's required `desugar_jdk_libs_nio` core-library desugaring and Rhino R8 keep rules. Gate both debug and minified release builds before UI work. Verify one real YouTube search result and an audio-only stream on the connected phone. Establish the source identity, title, creator, duration, thumbnail URL, stream MIME/bitrate, and whether it is progressive, DASH, or HLS. Test any required request headers with Media3; a bare URL is not assumed sufficient. If the artifact, build, or stream contract cannot work, stop and choose a concrete alternative rather than coding UI against an unproven dependency. Document license notices. Commit this seam separately.
+2. **Search page.** Add an Online entry that opens a classic-style search screen with query, loading, empty, error/retry, and result rows. Keep local search unchanged. Search work runs off the main thread; cancel obsolete requests when the query changes or page closes. Result rows show the source and duration where available. Gate: searches return actual results on the phone; no network action occurs in the local library flow.
+3. **Immediate playback.** On Play, re-resolve the selected result to a compatible audio stream, then hand a narrowly validated HTTPS media item to the Media3 service. Configure Media3 for the selected progressive/DASH/HLS format and required headers, if any. Retain the stable source identity and metadata for queue/retry; refresh expired media URLs on a new play or retry. Do not persist resolved remote media URLs in the existing `QueueStore`. For the first slice, discard remote items on process restore while preserving local items, recalculating the restored current index and shuffle order so the wrong local song is never selected. Gate: track plays through speaker/Bluetooth, notification and pause/seek work, a mixed queue restores correctly, and local playback still works offline. Do not claim background continuity until tested.
+4. **Download and local handoff.** Add Download to result actions. Run transfers in a lifecycle owner appropriate for long background work (for example, a foreground-capable WorkManager worker or service), with a visible notification and cancel action. Specify that cancellation removes the pending item; after process death/reboot, either resume via a persisted source identity or fail cleanly and remove orphaned pending items. Stream into a pending `MediaStore` Music item with a safe filename and appropriate extension/MIME, show progress, and publish only on successful completion. Rescan/import, then verify the local item plays with network disabled and survives app restart. Gate: one complete audio download appears once in local Songs, a backgrounded transfer completes, and no partial file remains after cancellation, process death, or failed download.
+5. **Integration and release acceptance.** Cover search cancellation, empty/error states, play then switch to a local song, remote queue persistence behavior, download cancellation, duplicate download choice, and network-disabled local playback. Run focused tests, build a signed update with the permanent v2 key, install on the phone, and test a real search/play/download journey. Update `README.md`, feature matrix, and release notes only after observed acceptance. Commit each working phase; pass the preceding phase gates before building or installing the release candidate.
+
+## Product behavior and boundaries
+
+The result is an online source page, not a licensed subscription catalogue. Search results may include unofficial uploads and availability varies by region and source. Label remote results clearly; the Download action should never imply ownership or authorization. Support user-directed access to material they are allowed to save, and respect source/platform terms. Avoid accepting arbitrary user-entered stream URLs in this first release. Keep online playback out of local favorites/playlists until a separate design specifies stable remote identities and restoration behavior.
+
+No claim of compatibility or update continuity is made until a signed build is installed and tested with the existing `org.ttpod.recreation` identity. A plan review approves the approach, not the implementation.
+
+## Review questions
+
+The reviewer should challenge: whether NewPipe Extractor is the smallest workable dependency; whether Media3 can play the resolved stream format and refresh it safely; whether the service's `content:`-only check and queue persistence are addressed; whether `MediaStore` publication avoids partial files; whether GPL obligations and source naming are handled; and whether each gate is observable on the connected phone.

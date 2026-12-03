@@ -211,7 +211,7 @@ internal class LibraryPages(
             "Audio downloads", "Music video downloads" -> {
                 val tabs = LinearLayout(activity).apply { setBackgroundColor(0xfff2f2f2.toInt()) }
                 val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-                fun empty(completed: Boolean) { panel.removeAllViews(); note(panel, if (completed) "No completed downloads" else "No download tasks"); note(panel, "The original download service is unavailable. No download provider is connected in this build."); if (route == "Audio downloads") row(panel, "Choose local audio", "Listen to files already on your device", choose) }
+                fun empty(completed: Boolean) { panel.removeAllViews(); note(panel, if (completed) "Downloaded audio appears in local Songs" else "Search and download audio from Discovery."); if (route == "Audio downloads") row(panel, "Choose local audio", "Listen to files already on your device", choose) }
                 listOf("SONGS", "IN PROGRESS").forEachIndexed { i, title -> tabs.addView(label(title, 16f, blue).apply { gravity = Gravity.CENTER; isFocusable = true; setOnClickListener { empty(i == 0) } }, LinearLayout.LayoutParams(0, dp(44), 1f)) }
                 page.addView(tabs); page.addView(panel); empty(true)
             }

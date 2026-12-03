@@ -197,9 +197,9 @@ class MainActivity : AppCompatActivity() {
         binding.homeMenu.setOnClickListener { pages.drawer() }
         binding.libraryActions.setOnClickListener { libraryMenu() }
         binding.search.setOnClickListener { searchLibrary() }
-        binding.discoveryTab.setOnClickListener { unavailable("Discovery") }
+        binding.discoveryTab.setOnClickListener { startActivity(Intent(this, OnlineMusicActivity::class.java)) }
         binding.recommendTab.setOnClickListener { unavailable("Recommendations") }
-        binding.audioDownloads.setOnClickListener { unavailable("Audio downloads") }
+        binding.audioDownloads.setOnClickListener { startActivity(Intent(this, OnlineMusicActivity::class.java)) }
         binding.videoDownloads.setOnClickListener { unavailable("Music video downloads") }
         binding.recentMusic.setOnClickListener { pages.open("Recent play") }
         binding.openFavorites.setOnClickListener { pages.open("Favorite songs") }
@@ -582,6 +582,7 @@ class MainActivity : AppCompatActivity() {
             val bitmap = withContext(Dispatchers.IO) {
                 val r = MediaMetadataRetriever()
                 try {
+                    if (Uri.parse(uri).scheme != "content") return@withContext null
                     r.setDataSource(this@MainActivity, Uri.parse(uri))
                     val bytes = r.embeddedPicture ?: return@withContext null
                     if (bytes.size > 8 * 1024 * 1024) return@withContext null
@@ -779,6 +780,7 @@ class MainActivity : AppCompatActivity() {
     private fun trackInformation() { pages.open("Track information") }
     private fun toggleFavorite() {
         val uri = currentUri ?: return
+        if (Uri.parse(uri).scheme != "content") { message("Download this song before adding it to local favorites."); return }
         val values = favorites().toMutableSet()
         if (!values.add(uri)) values.remove(uri)
         preferences.edit().putStringSet("favorites", values).apply()
@@ -786,6 +788,12 @@ class MainActivity : AppCompatActivity() {
     }
     private fun shareTrack() {
         val uri = currentUri?.let(Uri::parse) ?: return
+        if (uri.scheme == "https") {
+            val source = controller?.currentMediaItem?.mediaMetadata?.extras?.getString("sourceUrl") ?: return
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, source), "Share source"))
+            return
+        }
         try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("audio/*")
             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share audio")) }
         catch (_: android.content.ActivityNotFoundException) { message("No sharing app is available.") }
