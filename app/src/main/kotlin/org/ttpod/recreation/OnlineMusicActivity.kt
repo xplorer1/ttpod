@@ -1,33 +1,37 @@
 package org.ttpod.recreation
 
-import android.content.ComponentName
-import android.content.Intent
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.IntentFilter
 import android.Manifest
-import android.os.Build
-import android.provider.MediaStore
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,8 +42,11 @@ class OnlineMusicActivity : AppCompatActivity() {
     private var searchJob: Job? = null
     private lateinit var status: TextView
     private lateinit var results: LinearLayout
+    private lateinit var miniTitle: TextView
+    private lateinit var miniPlay: ImageButton
     private var controller: MediaController? = null
     private val blue = 0xff1d9cfa.toInt()
+    private val ink = 0xff454c50.toInt()
     private var pendingDownload: OnlineSong? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         pendingDownload?.let(::startDownload); pendingDownload = null
@@ -52,28 +59,64 @@ class OnlineMusicActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
         val header = LinearLayout(this).apply { setBackgroundColor(blue); gravity = Gravity.CENTER_VERTICAL }
-        header.addView(Button(this).apply { text = "‹"; setOnClickListener { finish() } })
-        header.addView(TextView(this).apply { text = "Online music"; textSize = 22f; setTextColor(Color.WHITE) })
-        root.addView(header)
-        val input = EditText(this).apply { hint = "Search YouTube"; setSingleLine(); imeOptions = EditorInfo.IME_ACTION_SEARCH }
-        root.addView(input)
-        val search = Button(this).apply { text = "Search" }
-        root.addView(search)
-        status = TextView(this).apply { text = "Search for a song to play or download."; setPadding(20, 20, 20, 20) }
+        header.addView(icon(R.drawable.ic_classic_back, "Back", Color.WHITE) { finish() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        header.addView(label("Online music", 20f, Color.WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val searchBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(8), dp(12), dp(8)) }
+        val input = EditText(this).apply {
+            hint = "Search songs and artists"; textSize = 17f; setSingleLine(); imeOptions = EditorInfo.IME_ACTION_SEARCH
+            contentDescription = "Search online songs and artists"
+        }
+        searchBar.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        searchBar.addView(icon(R.drawable.ic_classic_search, "Search online music", blue) { runSearch(input.text.toString()) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(searchBar)
+        root.addView(divider())
+        status = label("Search for a song to play or download.", 13f, 0xff888888.toInt()).apply {
+            setPadding(dp(18), dp(12), dp(18), dp(12)); minHeight = dp(44)
+        }
         root.addView(status)
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(results) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(divider())
+        val mini = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(0xffeff8ff.toInt()) }
+        miniTitle = label("Choose a song", 16f, 0xff315876.toInt()).apply {
+            setPadding(dp(18), 0, 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        }
+        mini.addView(miniTitle, LinearLayout.LayoutParams(0, dp(64), 1f))
+        miniPlay = icon(R.drawable.ic_classic_play, "Play", blue) {
+            controller?.let { if (it.isPlaying) it.pause() else it.play() }
+            updateMini()
+        }
+        mini.addView(miniPlay, LinearLayout.LayoutParams(dp(60), dp(64)))
+        root.addView(mini, LinearLayout.LayoutParams(-1, dp(64)))
         setContentView(root)
-        search.setOnClickListener { runSearch(input.text.toString()) }
         input.setOnEditorActionListener { _, _, _ -> runSearch(input.text.toString()); true }
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
-        future.addListener({ runCatching { future.get() }.onSuccess { controller = it } }, mainExecutor)
+        future.addListener({ runCatching { future.get() }.onSuccess { controller = it; updateMini() } }, mainExecutor)
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun label(value: String, size: Float, color: Int) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(color); gravity = Gravity.CENTER_VERTICAL
+    }
+    private fun divider() = View(this).apply { setBackgroundColor(0xffeeeeee.toInt()); layoutParams = LinearLayout.LayoutParams(-1, dp(1)) }
+    private fun icon(resource: Int, description: String, tint: Int, action: () -> Unit) = ImageButton(this).apply {
+        setImageResource(resource); setColorFilter(tint); setBackgroundResource(android.R.drawable.list_selector_background)
+        setPadding(dp(15), dp(15), dp(15), dp(15)); contentDescription = description; setOnClickListener { action() }
+    }
+    private fun updateMini() {
+        val player = controller ?: return
+        miniTitle.text = player.mediaMetadata.title ?: "Choose a song"
+        miniPlay.setImageResource(if (player.isPlaying) R.drawable.ic_classic_pause else R.drawable.ic_classic_play)
+        miniPlay.contentDescription = if (player.isPlaying) "Pause" else "Play"
     }
 
     private fun runSearch(query: String) {
         searchJob?.cancel(); results.removeAllViews()
         if (query.isBlank()) { status.text = "Enter a search term."; return }
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(results.windowToken, 0)
         status.text = "Searching…"
         searchJob = lifecycleScope.launch {
             val found = runCatching { withContext(Dispatchers.IO) { source.search(query) } }
@@ -85,14 +128,27 @@ class OnlineMusicActivity : AppCompatActivity() {
     }
 
     private fun addResult(song: OnlineSong) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 14, 20, 14) }
-        row.addView(TextView(this).apply { text = song.title; textSize = 17f })
-        row.addView(TextView(this).apply { text = "${song.artist} · ${song.durationSeconds / 60}:${(song.durationSeconds % 60).toString().padStart(2, '0')}"; textSize = 13f })
-        val actions = LinearLayout(this)
-        actions.addView(Button(this).apply { text = "Play"; setOnClickListener { play(song) } })
-        actions.addView(Button(this).apply { text = "Download"; setOnClickListener { download(song) } })
-        row.addView(actions)
-        results.addView(row)
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), 0, dp(8), 0) }
+        val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+        words.addView(label(song.title, 16f, ink).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        words.addView(label("${song.artist} · ${song.durationSeconds / 60}:${(song.durationSeconds % 60).toString().padStart(2, '0')}", 12f, 0xff888888.toInt()).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        })
+        row.addView(words, LinearLayout.LayoutParams(0, -1, 1f))
+        row.setBackgroundResource(android.R.drawable.list_selector_background)
+        row.isFocusable = true; row.contentDescription = "Play ${song.title} by ${song.artist}"
+        row.setOnClickListener { play(song) }
+        val more = icon(R.drawable.ic_classic_down, "Options for ${song.title}", 0xffaaaaaa.toInt()) { }
+        more.setOnClickListener {
+            PopupMenu(this, more).apply {
+                menu.add("Play").setOnMenuItemClickListener { play(song); true }
+                menu.add("Download").setOnMenuItemClickListener { download(song); true }
+                show()
+            }
+        }
+        row.addView(more, LinearLayout.LayoutParams(dp(48), dp(48)))
+        results.addView(row, LinearLayout.LayoutParams(-1, dp(64)))
+        results.addView(divider())
     }
 
     private fun play(song: OnlineSong) {
@@ -101,12 +157,13 @@ class OnlineMusicActivity : AppCompatActivity() {
             val resolved = runCatching { withContext(Dispatchers.IO) { source.audio(song.sourceUrl) } }
             resolved.onSuccess { audio ->
                 val player = controller
-                if (player == null) { status.text = "Player is connecting. Tap Play again."; return@onSuccess }
+                if (player == null) { status.text = "Player is connecting. Tap the song again."; return@onSuccess }
                 val item = MediaItem.Builder().setUri(audio.url).setMediaId("online:${song.sourceUrl}")
                     .setMediaMetadata(MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist)
                         .setExtras(Bundle().apply { putString("sourceUrl", song.sourceUrl) }).build()).build()
                 player.setMediaItem(item); player.prepare(); player.play()
                 status.text = "Playing ${song.title}"
+                updateMini()
             }.onFailure { status.text = "Cannot play: ${it.message ?: "source unavailable"}" }
         }
     }
@@ -134,7 +191,7 @@ class OnlineMusicActivity : AppCompatActivity() {
         val intent = Intent(this, OnlineDownloadService::class.java).apply {
             putExtra("sourceUrl", song.sourceUrl); putExtra("title", song.title); putExtra("artist", song.artist)
         }
-        androidx.core.content.ContextCompat.startForegroundService(this, intent)
+        ContextCompat.startForegroundService(this, intent)
         status.text = "Download started. Check the notification for progress."
     }
 
@@ -145,8 +202,5 @@ class OnlineMusicActivity : AppCompatActivity() {
     }
 
     override fun onStop() { unregisterReceiver(downloadStatus); super.onStop() }
-
-    override fun onDestroy() {
-        searchJob?.cancel(); controller?.release(); super.onDestroy()
-    }
+    override fun onDestroy() { searchJob?.cancel(); controller?.release(); super.onDestroy() }
 }
