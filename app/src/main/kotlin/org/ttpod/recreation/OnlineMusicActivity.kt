@@ -84,6 +84,7 @@ class OnlineMusicActivity : AppCompatActivity() {
             setPadding(dp(18), 0, 0, 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }
         mini.addView(miniTitle, LinearLayout.LayoutParams(0, dp(64), 1f))
+        miniTitle.setOnClickListener { if (controller?.currentMediaItem != null) openPlayer() }
         miniPlay = icon(R.drawable.ic_classic_play, "Play", blue) {
             controller?.let { if (it.isPlaying) it.pause() else it.play() }
             updateMini()
@@ -111,6 +112,9 @@ class OnlineMusicActivity : AppCompatActivity() {
         miniTitle.text = player.mediaMetadata.title ?: "Choose a song"
         miniPlay.setImageResource(if (player.isPlaying) R.drawable.ic_classic_pause else R.drawable.ic_classic_play)
         miniPlay.contentDescription = if (player.isPlaying) "Pause" else "Play"
+    }
+    private fun openPlayer() {
+        startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_ONLINE_PLAYER, true))
     }
 
     private fun runSearch(query: String) {
@@ -164,6 +168,7 @@ class OnlineMusicActivity : AppCompatActivity() {
                 player.setMediaItem(item); player.prepare(); player.play()
                 status.text = "Playing ${song.title}"
                 updateMini()
+                openPlayer()
             }.onFailure { status.text = "Cannot play: ${it.message ?: "source unavailable"}" }
         }
     }
@@ -197,6 +202,7 @@ class OnlineMusicActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (::miniTitle.isInitialized) updateMini()
         ContextCompat.registerReceiver(this, downloadStatus, IntentFilter(OnlineDownloadService.STATUS_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
         getSharedPreferences("online-download", MODE_PRIVATE).getString("status", null)?.let { if (::status.isInitialized) status.text = it }
     }

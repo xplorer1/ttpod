@@ -41,6 +41,7 @@ import java.util.UUID
 
 @UnstableApi
 class MainActivity : AppCompatActivity() {
+    private val openedFromOnline get() = intent.getBooleanExtra(EXTRA_OPEN_ONLINE_PLAYER, false)
     private lateinit var binding: ActivityMainBinding
     private val repo get() = (application as PlayerApplication).library
     private val skins by lazy { SkinRepository(this) }
@@ -222,7 +223,7 @@ class MainActivity : AppCompatActivity() {
             } else if (shown[position].available) playTracks(position) else offerRelink(shown[position])
         }
         binding.miniTitle.setOnClickListener { showPlayer(true) }
-        binding.back.setOnClickListener { showPlayer(false) }
+        binding.back.setOnClickListener { if (openedFromOnline) finish() else showPlayer(false) }
         binding.miniPlay.setOnClickListener { togglePlay() }; binding.play.setOnClickListener { togglePlay() }
         binding.previous.setOnClickListener { controller?.seekToPrevious() }
         binding.next.setOnClickListener { controller?.seekToNextMediaItem() }
@@ -247,7 +248,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (pages.closeDrawer()) Unit else if (playerPage) showPlayer(false) else if (pages.back()) Unit else if (localPage) libraryBack() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
+            override fun handleOnBackPressed() { if (pages.closeDrawer()) Unit else if (playerPage && openedFromOnline) finish() else if (playerPage) showPlayer(false) else if (pages.back()) Unit else if (localPage) libraryBack() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
         })
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch { repo.dao.observeTracks().collect { tracks = it; showTracks(); pages.refresh(); if (groupTab == 2) loadAlbums() } }
@@ -255,6 +256,11 @@ class MainActivity : AppCompatActivity() {
         } }
         applySkin(preferences.getString("playerSkin", "classic") ?: "classic")
         showLibrary(localPage); showPlayer(playerPage); showPages(); pages.restore(savedInstanceState)
+        if (openedFromOnline && savedInstanceState == null) showPlayer(true)
+    }
+
+    companion object {
+        const val EXTRA_OPEN_ONLINE_PLAYER = "org.ttpod.recreation.OPEN_ONLINE_PLAYER"
     }
 
     override fun onStart() {
