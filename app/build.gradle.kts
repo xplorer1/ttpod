@@ -12,7 +12,7 @@ android {
     namespace = "org.ttpod.recreation"
     compileSdk = 37
     defaultConfig {
-        applicationId = "org.ttpod.recreation.dev"
+        applicationId = "org.ttpod.recreation"
         minSdk = 23
         targetSdk = 37
         versionCode = 10

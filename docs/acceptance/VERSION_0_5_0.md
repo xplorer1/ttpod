@@ -22,7 +22,7 @@ Date: 2026-12-03. Target: TTPod 8.4.1 interface with independent local playback.
 
 ## Still open
 
-- Build and install a signed 0.5.0 update using the existing permanent key.
+- The original key could not be unlocked. A new 0.5.0 app identity and protected signing key were created; the signed app was installed beside the old copy. The old app's private lyrics and skin files are not included in JSON backup and remain there for review.
 - The user accepted the current visual direction on 2026-12-03. Original effect illustrations, richer skin slots, landscape refinements and exact secondary-page art remain possible refinements, but are not a release blocker.
 - Phone acceptance for lyric-line seeking, live lyric-provider checks with varied tags, accessible large-text/touch-target review, 10k-track scaling, long screen-off/Bluetooth listening, and audio headroom/power measurements remain.
 - Floating lyrics remain unimplemented. Online music streaming/download remains intentionally deferred by the user.

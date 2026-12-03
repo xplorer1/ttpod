@@ -15,8 +15,8 @@ Network access is limited to explicit lyric lookup and user-initiated skin downl
 
 Three modules: `domain` (pure Kotlin parser/state), `playback` (Media3 service),
 and `app` (Views, library access and Room). The product name is boomtrack. The
-application ID remains a development namespace. The permanent update key is held by
-the user and is not in this repository. This repository does not claim an official TTPod affiliation.
+release application ID is `org.ttpod.recreation`. Its replacement signing key is held
+outside this repository. This repository does not claim an official TTPod affiliation.
 
 Music can be discovered through Android MediaStore, selected as individual files,
 or indexed recursively from a user-granted folder. boomtrack stores document references

@@ -31,8 +31,8 @@ The approved plan and review hashes remain unchanged.
   The third player page renders an audio-reactive ten-band spectrum from player PCM.
 - Explicit LRCLIB and lyrics.ovh lookup can save a confirmed result for offline use.
   Local launch and playback never initiate provider requests.
-- Private-use branding now identifies the app as `boomtrack` while retaining the
-  development application ID so existing installs upgrade in place.
+- Private-use branding identifies the app as `boomtrack`. After the original key's
+  password was lost, the signed 0.5.0 release moved to `org.ttpod.recreation`.
 - Playlists can be renamed and their entries can be moved or removed without losing
   duplicate ordering semantics.
 - A user-selected lyrics folder supports bounded sidecar LRC discovery and offline import.
@@ -50,15 +50,17 @@ The approved plan and review hashes remain unchanged.
 - Domain tests and the 0.5.0 debug/test APK builds passed. The focused app and PCM
   processor tests passed on the connected SM-N986U1. A generated WAV played through
   the service after the Activity closed and obeyed the sleep timer.
-- An optimized unsigned release APK packaged when unavailable lint tasks were excluded.
-  This does not satisfy the full release gate.
+- A new-key signed 0.5.0 release installed beside the old signed app. The Florence
+  FLAC album scanned and played on the phone. Two unavailable lint tasks were excluded,
+  so wider-distribution release validation remains incomplete.
 - Earlier API 23 evidence remains recorded in [M1](acceptance/M1.md); current
   verification and its limits are in [0.5.0 acceptance](acceptance/VERSION_0_5_0.md).
 
 ## Open gates
 
-The user accepted the current visual direction. Signed upgrade, current-Android
-coverage, accessible large-text interaction, 10k-track scale,
+The user accepted the current visual direction. The old app's saved private lyrics
+and skin files need review before its removal. Current-Android coverage,
+accessible large-text interaction, 10k-track scale,
 long Bluetooth/screen-off listening, and measured EQ headroom/power remain.
 Floating lyrics remain unimplemented. Online music providers and downloads are
 deferred by user decision.
