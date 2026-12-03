@@ -1,4 +1,5 @@
 import java.io.File
+import org.gradle.api.tasks.compile.JavaCompile
 
 plugins { alias(libs.plugins.android.application); alias(libs.plugins.ksp) }
 
@@ -14,9 +15,10 @@ android {
         applicationId = "org.ttpod.recreation.dev"
         minSdk = 23
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.4.2"
+        versionCode = 10
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "boomtrack"
     }
     buildFeatures { viewBinding = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -28,13 +30,26 @@ android {
             keyPassword = releaseKeyPassword
         }
     }
-    buildTypes { release {
-        isMinifyEnabled = true
-        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        if (releaseSigningReady) signingConfig = signingConfigs.getByName("boomtrackRelease")
-    } }
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "boomtrack (debug)"
+        }
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (releaseSigningReady) signingConfig = signingConfigs.getByName("boomtrackRelease")
+        }
+    }
 }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+tasks.withType<JavaCompile>().configureEach {
+    // In-process Javac fails while closing dependency ZIPs in this Windows SDK setup.
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        options.isFork = true
+        options.forkOptions.executable = File(System.getProperty("java.home"), "bin/javac.exe").path
+    }
+}
 dependencies {
     implementation(project(":domain")); implementation(project(":playback"))
     implementation(libs.appcompat); implementation(libs.activity); implementation(libs.lifecycle)

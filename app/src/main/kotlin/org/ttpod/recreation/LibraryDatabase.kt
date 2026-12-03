@@ -24,6 +24,15 @@ interface LibraryDao {
     @Query("SELECT * FROM tracks ORDER BY title COLLATE NOCASE") fun observeTracks(): Flow<List<Track>>
     @Upsert suspend fun saveTracks(tracks: List<Track>)
     @Query("SELECT * FROM tracks WHERE uri = :uri LIMIT 1") suspend fun track(uri: String): Track?
+    @Query("SELECT * FROM tracks WHERE available = 0") suspend fun missingTracks(): List<Track>
+    @Query("DELETE FROM playlist_entries WHERE trackUri IN (SELECT uri FROM tracks WHERE available = 0)") suspend fun deleteMissingPlaylistEntries()
+    @Query("DELETE FROM lyrics WHERE trackUri IN (SELECT uri FROM tracks WHERE available = 0)") suspend fun deleteMissingLyrics()
+    @Query("DELETE FROM tracks WHERE available = 0") suspend fun deleteMissingTracks()
+    @Transaction suspend fun forgetMissingTracks() {
+        deleteMissingPlaylistEntries()
+        deleteMissingLyrics()
+        deleteMissingTracks()
+    }
     @Query("UPDATE tracks SET uri = :newUri, title = :title, artist = :artist, folder = :folder, duration = :duration, source = :source, available = 1 WHERE id = :id")
     suspend fun replaceTrackLocation(id: String, newUri: String, title: String, artist: String, folder: String, duration: Long, source: String)
     @Query("UPDATE playlist_entries SET trackUri = :newUri WHERE trackUri = :oldUri") suspend fun relinkPlaylistEntries(oldUri: String, newUri: String)

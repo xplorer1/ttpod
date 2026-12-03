@@ -9,11 +9,13 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.SpannableString
+import android.text.Spannable
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.MotionEvent
+import android.view.GestureDetector
 import android.graphics.Color
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
@@ -42,8 +44,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val repo get() = (application as PlayerApplication).library
     private val skins by lazy { SkinRepository(this) }
-    // Retained only for source compatibility with the dormant legacy lookup method.
-    // The local-only UI does not expose it and the manifest has no network permission.
     private val lyricsProvider: LyricsProvider = FallbackLyricsProvider()
     private val backup by lazy { BackupRepository(this, repo.dao) }
     private var controller: MediaController? = null
@@ -72,6 +72,9 @@ class MainActivity : AppCompatActivity() {
     private var playerPage = false
     private var dragging = false
     private var lastLine = Int.MIN_VALUE
+    private var lyricOffsets = IntArray(0)
+    private var activeLyricSpan: ForegroundColorSpan? = null
+    private var lyricsManualUntilMs = 0L
     private var importFor: String? = null
     private var relinkFor: Track? = null
     private val listener = object : Player.Listener {
@@ -162,14 +165,15 @@ class MainActivity : AppCompatActivity() {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
         }
         pages = LibraryPages(this, binding.root, binding.libraryPanel, binding.miniPlay.parent as View, binding.homePanel.parent as android.widget.FrameLayout,
-            { tracks }, { favorites() }, { list, index -> playSelection(list, index) },
+            { sortedTracks() }, { tracks }, { favorites() }, { list, index -> playSelection(list, index) },
             { requestScan() }, { chooseAudio.launch(arrayOf("audio/*")) }, { chooseMusicFolder.launch(null) },
             { showPlayer(false); clearFilters(); showLibrary(true); showTracks() },
             { controller }, { playerPage }, { showPlayer(it) },
             { skin -> applySkin(skin) }, repo.dao,
             { chooseSkin.launch(arrayOf("application/zip", "application/octet-stream")) }, { skins.installed() },
             { chooseLyricFolder.launch(null) }, { preferences.contains("lyricTree") },
-            { createBackup.launch("boomtrack-backup.json") }, { openBackup.launch(arrayOf("application/json", "text/plain")) })
+            { createBackup.launch("boomtrack-backup.json") }, { openBackup.launch(arrayOf("application/json", "text/plain")) },
+            { tracks.count { !it.available } }, { showMissingTracks() }, { forgetMissingTracks() }, { chooseSongSort() }, { downloadSkin(it) }, { startRelink(it) }, { removeSkin() })
         localPage = savedInstanceState?.getBoolean("local") ?: false
         playerPage = savedInstanceState?.getBoolean("player") ?: false
         lyricPage = savedInstanceState?.getBoolean("lyrics") ?: false
@@ -286,12 +290,13 @@ class MainActivity : AppCompatActivity() {
         finally { binding.scan.isEnabled = true }
     } }
     private fun showTracks() {
-        binding.localMusicCount.text = "${tracks.size} songs"
+        val availableTracks = sortedTracks()
+        binding.localMusicCount.text = "${availableTracks.size} songs"
         binding.recentMusicCount.text = "${pages.recentCount()} songs"
         if (groupTab != 0 && folder == null && artistFilter == null && albumFilter == null) { renderGroups(); return }
         (binding.randomPlay.parent as View).visibility = View.VISIBLE
         selectTab(groupTab)
-        shown = tracks.filter { (folder == null || it.folder.ifBlank { "Music" } == folder) &&
+        shown = availableTracks.filter { (folder == null || it.folder.ifBlank { "Music" } == folder) &&
             (artistFilter == null || it.artist == artistFilter) && (albumFilter == null || albumNames[it.uri] == albumFilter) &&
             (!favoritesOnly || it.uri in favorites()) }
         binding.songs.adapter = object : ArrayAdapter<Track>(this, R.layout.song_row, R.id.songTitle, shown) {
@@ -332,11 +337,119 @@ class MainActivity : AppCompatActivity() {
         }
         val count = "${shown.size} ${if (shown.size == 1) "song" else "songs"}"
         binding.status.text = count
-        binding.localMusicCount.text = "${tracks.size} ${if (tracks.size == 1) "song" else "songs"}"
+        binding.localMusicCount.text = "${availableTracks.size} ${if (availableTracks.size == 1) "song" else "songs"}"
         binding.libraryTitle.text = folder ?: artistFilter ?: albumFilter ?: if (favoritesOnly) "Favorite songs" else "Local music"
         binding.recentMusicTitle.text = "Recent play"
         binding.recentMusicCount.text = "${pages.recentCount()} songs"
 
+    }
+    private fun sortedTracks(): List<Track> {
+        val available = tracks.filter { it.available }
+        return when (preferences.getString("songSort", "title")) {
+            "artist" -> available.sortedWith(compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            "folder" -> available.sortedWith(compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.folder }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            "duration" -> available.sortedWith(compareBy<Track> { it.duration }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            else -> available.sortedWith(compareBy<Track, String>(String.CASE_INSENSITIVE_ORDER) { it.title })
+        }
+    }
+    private fun chooseSongSort() {
+        val keys = arrayOf("title", "artist", "folder", "duration")
+        val labels = arrayOf("Title", "Artist", "Folder", "Duration")
+        val selected = keys.indexOf(preferences.getString("songSort", "title")).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("Sort songs").setSingleChoiceItems(labels, selected) { dialog, index ->
+            preferences.edit().putString("songSort", keys[index]).apply()
+            showTracks(); pages.refresh(); dialog.dismiss()
+        }.setNegativeButton("Cancel", null).show()
+    }
+    private fun forgetMissingTracks() {
+        val missing = tracks.filterNot { it.available }
+        if (missing.isEmpty()) return message("No missing songs to remove.")
+        AlertDialog.Builder(this).setTitle("Remove ${missing.size} missing songs?")
+            .setMessage("Check that removable storage is connected first. This removes their library records, playlist entries and saved lyrics. Audio files on your phone are not touched.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
+                lifecycleScope.launch {
+                    val uris = missing.map { it.uri }.toSet()
+                    val queueStore = (application as PlayerApplication).queueStore
+                    runCatching { queueStore.load() }.getOrNull()?.let { snapshot ->
+                        val keptIndices = snapshot.tracks.indices.filter { snapshot.tracks[it].uri !in uris }
+                        if (keptIndices.size != snapshot.tracks.size) {
+                            val remap = keptIndices.withIndex().associate { (new, old) -> old to new }
+                            val newIndex = remap[snapshot.index] ?: keptIndices.indexOfFirst { it > snapshot.index }
+                                .takeIf { it >= 0 } ?: (keptIndices.size - 1).coerceAtLeast(0)
+                            queueStore.save(snapshot.copy(
+                                tracks = keptIndices.map { snapshot.tracks[it] }, index = newIndex,
+                                positionMs = if (remap.containsKey(snapshot.index)) snapshot.positionMs else 0,
+                                shuffleOrder = snapshot.shuffleOrder.mapNotNull(remap::get)
+                            ))
+                        }
+                    }
+                    repo.dao.forgetMissingTracks()
+                    preferences.edit()
+                        .putStringSet("favorites", favorites() - uris)
+                        .putString("recent", org.json.JSONArray(
+                            runCatching { org.json.JSONArray(preferences.getString("recent", "[]")) }.getOrDefault(org.json.JSONArray())
+                                .let { history -> (0 until history.length()).map { history.optString(it) }.filterNot { it in uris } }
+                        ).toString()).apply()
+                    controller?.let { player -> for (i in player.mediaItemCount - 1 downTo 0)
+                        if (player.getMediaItemAt(i).localConfiguration?.uri?.toString() in uris) player.removeMediaItem(i)
+                    }
+                    pages.open("Manage music")
+                    message("Removed ${missing.size} missing songs.")
+                }
+            }.show()
+    }
+    private fun showMissingTracks() {
+        val missing = tracks.filterNot { it.available }
+        if (missing.isEmpty()) return message("No missing songs.")
+        AlertDialog.Builder(this).setTitle("Missing songs")
+            .setItems(missing.map { "${it.title} — ${it.artist}" }.toTypedArray()) { _, index -> startRelink(missing[index]) }
+            .setNegativeButton("Close", null).show()
+    }
+    private fun downloadSkin(packageUrl: String?) {
+        if (packageUrl != null) return installDownloadedSkin(packageUrl)
+        val input = EditText(this).apply { hint = "https://example.com/skin.zip"; setSingleLine(true); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+        AlertDialog.Builder(this).setTitle("Download skin package").setView(input)
+            .setMessage("Paste a direct HTTPS link to a boomtrack skin ZIP. The package is validated before installation.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Download") { _, _ ->
+                installDownloadedSkin(input.text.toString().trim())
+            }.show()
+    }
+    private fun installDownloadedSkin(url: String) {
+        message("Downloading skin...")
+        lifecycleScope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { skins.download(url) } }
+            result.onSuccess { skin ->
+                preferences.edit().putString("playerSkin", skin.id).apply()
+                applySkin(skin.id); pages.open("Background & Skin")
+                message("${skin.name} installed.")
+            }.onFailure { error ->
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Skin download failed")
+                    .setMessage(error.message?.takeIf { it.isNotBlank() }
+                        ?: "Check your connection and try again. The skin was not changed.")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+        }
+    }
+    private fun removeSkin() {
+        val installed = skins.installed()
+        if (installed.isEmpty()) return message("No imported skins to remove.")
+        AlertDialog.Builder(this).setTitle("Remove imported skin")
+            .setItems(installed.map { it.name }.toTypedArray()) { _, index ->
+                val skin = installed[index]
+                AlertDialog.Builder(this).setTitle("Remove ${skin.name}?")
+                    .setMessage("This removes the skin package from this device.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Remove") { _, _ ->
+                        if (skins.remove(skin.id)) {
+                            if (preferences.getString("playerSkin", "classic") == skin.id) {
+                                preferences.edit().putString("playerSkin", "classic").apply()
+                                applySkin("classic")
+                            }
+                            pages.open("Background & Skin"); message("${skin.name} removed.")
+                        } else message("Skin could not be removed.")
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
     }
     private fun playTracks(index: Int) = playSelection(shown, index)
     private fun playSelection(selection: List<Track>, index: Int) {
@@ -395,7 +508,7 @@ class MainActivity : AppCompatActivity() {
     private fun showPages() {
         binding.artwork.visibility = if (lyricPage || visualizerPage) View.GONE else View.VISIBLE
         binding.lyricsScroll.visibility = if (lyricPage) View.VISIBLE else View.GONE
-        binding.waveform.visibility = if (visualizerPage) View.VISIBLE else View.GONE
+        binding.spectrum.visibility = if (visualizerPage) View.VISIBLE else View.GONE
         binding.delayPanel.visibility = View.GONE
         binding.artPage.setImageResource(if (!lyricPage && !visualizerPage) R.drawable.classic_page_active else R.drawable.classic_page_dot)
         binding.lyricPage.setImageResource(if (lyricPage) R.drawable.classic_page_active else R.drawable.classic_page_dot)
@@ -437,26 +550,35 @@ class MainActivity : AppCompatActivity() {
             if (l == null) binding.lyrics.text = "No lyrics selected\n\nImport a local LRC or text file."
             else if (l.lines.isEmpty()) binding.lyrics.text = l.plainText
             else {
-                val start = (index - 2).coerceAtLeast(0); val end = (index + 4).coerceAtMost(l.lines.size)
-                val texts = l.lines.subList(start, end.coerceAtLeast(start)).map { it.text }
-                val s = SpannableString(texts.joinToString("\n"))
-                if (index >= start && index < end) {
-                    val offset = texts.take(index - start).sumOf { it.length + 1 }
-                    s.setSpan(ForegroundColorSpan(0xff31adff.toInt()), offset, offset + texts[index - start].length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val styled = binding.lyrics.text as? Spannable
+                activeLyricSpan?.let { styled?.removeSpan(it) }
+                activeLyricSpan = null
+                if (styled != null && index in lyricOffsets.indices) {
+                    val start = lyricOffsets[index]
+                    activeLyricSpan = ForegroundColorSpan(0xff31adff.toInt()).also {
+                        styled.setSpan(it, start, start + l.lines[index].text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    if (android.os.SystemClock.uptimeMillis() >= lyricsManualUntilMs) binding.lyricsScroll.post {
+                        val layout = binding.lyrics.layout ?: return@post
+                        val line = layout.getLineForOffset(start)
+                        binding.lyricsScroll.smoothScrollTo(0, (layout.getLineTop(line) - binding.lyricsScroll.height / 2).coerceAtLeast(0))
+                    }
                 }
-                binding.lyrics.text = s
             }
         }
     }
     private fun loadTrack(uri: String?) {
         lyricJob?.cancel(); lyric = null; savedLyric = null; lastLine = Int.MIN_VALUE
+        lyricOffsets = IntArray(0); activeLyricSpan = null
         binding.artwork.setImageResource(org.ttpod.recreation.R.drawable.classic_disc)
         if (uri == null) return
         lyricJob = lifecycleScope.launch {
             val saved = repo.dao.lyric(uri)
             val parsed = withContext(Dispatchers.Default) { saved?.let { runCatching { LrcParser.parse(it.bytes) }.getOrNull() } }
             if (currentUri != uri) return@launch
-            savedLyric = saved; lyric = parsed; lastLine = Int.MIN_VALUE; updatePlayer()
+            savedLyric = saved; lyric = parsed; lastLine = Int.MIN_VALUE
+            prepareLyricsDisplay(parsed)
+            updatePlayer()
             val bitmap = withContext(Dispatchers.IO) {
                 val r = MediaMetadataRetriever()
                 try {
@@ -473,6 +595,27 @@ class MainActivity : AppCompatActivity() {
             }
             if (currentUri == uri && bitmap != null) binding.artwork.setImageBitmap(bitmap)
         }
+    }
+    private fun prepareLyricsDisplay(parsed: Lyrics?) {
+        if (parsed == null) { binding.lyrics.text = "No lyrics selected\n\nImport a local LRC or text file."; return }
+        if (parsed.lines.isEmpty()) { binding.lyrics.text = parsed.plainText; return }
+        val text = SpannableStringBuilder()
+        lyricOffsets = IntArray(parsed.lines.size)
+        parsed.lines.forEachIndexed { index, line ->
+            if (index > 0) text.append('\n')
+            lyricOffsets[index] = text.length
+            text.append(line.text)
+        }
+        binding.lyrics.setText(text, TextView.BufferType.SPANNABLE)
+    }
+    private fun seekLyricAt(y: Float) {
+        val lines = lyric?.lines ?: return
+        if (lines.isEmpty() || lyricOffsets.isEmpty()) return
+        val layout = binding.lyrics.layout ?: return
+        val localY = (y + binding.lyricsScroll.scrollY - binding.lyrics.top - binding.lyrics.paddingTop).toInt()
+        val offset = layout.getLineStart(layout.getLineForVertical(localY.coerceAtLeast(0)))
+        val cue = lyricOffsets.binarySearch(offset).let { if (it >= 0) it else -it - 2 }.coerceIn(lines.indices)
+        controller?.seekTo((lines[cue].timeMs + (savedLyric?.delayMs ?: 0L)).coerceAtLeast(0L))
     }
     private fun changeDelay(delta: Long) {
         val saved = savedLyric ?: return message("Import lyrics first.")
@@ -603,6 +746,19 @@ class MainActivity : AppCompatActivity() {
     private fun findLyricsOnline() {
         val uri = currentUri ?: return message("Choose a song first.")
         val track = tracks.firstOrNull { it.uri == uri } ?: return message("This song is not in the local library.")
+        val fields = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 12, 40, 0) }
+        val title = EditText(this).apply { setSingleLine(true); hint = "Song title"; setText(track.title) }
+        val artist = EditText(this).apply { setSingleLine(true); hint = "Artist"; setText(if (track.artist == "Unknown artist") "" else track.artist) }
+        fields.addView(title); fields.addView(artist)
+        AlertDialog.Builder(this).setTitle("Search lyrics").setView(fields)
+            .setMessage("Edit the search terms if this file's tags are wrong.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Search") { _, _ ->
+                val lookup = track.copy(title = title.text.toString().trim(), artist = artist.text.toString().trim())
+                if (lookup.title.isBlank() || lookup.artist.isBlank()) message("Enter both a song title and artist.")
+                else searchLyrics(uri, lookup)
+            }.show()
+    }
+    private fun searchLyrics(uri: String, track: Track) {
         message("Searching lyrics providers...")
         lifecycleScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { lyricsProvider.find(track) } }
@@ -648,7 +804,7 @@ class MainActivity : AppCompatActivity() {
     private fun loadAlbums() {
         albumJob?.cancel()
         albumJob = lifecycleScope.launch {
-            val names = withContext(Dispatchers.IO) { tracks.associate { track ->
+            val names = withContext(Dispatchers.IO) { tracks.filter { it.available }.associate { track ->
                 val r = MediaMetadataRetriever()
                 val name = try { r.setDataSource(this@MainActivity, Uri.parse(track.uri)); r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "Unknown album" }
                 catch (_: Exception) { "Unknown album" } finally { r.release() }
@@ -660,7 +816,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderGroups() {
         selectTab(groupTab); binding.libraryTitle.text = "Local music"
         (binding.randomPlay.parent as View).visibility = View.GONE
-        val grouped = tracks.groupBy { when(groupTab) { 1 -> it.artist; 2 -> albumNames[it.uri] ?: "Unknown album"; else -> it.folder.ifBlank { "Music" } } }
+        val grouped = tracks.filter { it.available }.groupBy { when(groupTab) { 1 -> it.artist; 2 -> albumNames[it.uri] ?: "Unknown album"; else -> it.folder.ifBlank { "Music" } } }
         groupNames = grouped.keys.sorted(); shown = emptyList()
         binding.songs.adapter = object : BaseAdapter() {
             override fun getCount() = groupNames.size
@@ -671,17 +827,36 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private fun installSwipe(view: View, action: (Float) -> Unit) {
-        var downX = 0f; var downY = 0f
-        view.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; true }
-                MotionEvent.ACTION_UP -> {
-                    val dx = event.x - downX
-                    if (kotlin.math.abs(dx) > 60 * resources.displayMetrics.density && kotlin.math.abs(dx) > kotlin.math.abs(event.y-downY)) action(dx)
-                    else view.performClick()
-                    true
+        var swiped = false
+        var downX = 0f
+        var downY = 0f
+        val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent): Boolean = true
+            override fun onFling(first: MotionEvent?, last: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val dx = last.x - (first?.x ?: last.x)
+                val dy = last.y - (first?.y ?: last.y)
+                if (kotlin.math.abs(dx) > 60 * resources.displayMetrics.density && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                    swiped = true; action(dx); return true
                 }
-                else -> true
+                return false
+            }
+        })
+        view.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y }
+            if (view === binding.lyricsScroll && event.actionMasked == MotionEvent.ACTION_MOVE)
+                lyricsManualUntilMs = android.os.SystemClock.uptimeMillis() + 5_000
+            gestures.onTouchEvent(event)
+            if (view === binding.lyricsScroll) {
+                if (event.actionMasked == MotionEvent.ACTION_UP &&
+                    kotlin.math.abs(event.x - downX) < 12 * resources.displayMetrics.density &&
+                    kotlin.math.abs(event.y - downY) < 12 * resources.displayMetrics.density) seekLyricAt(event.y)
+                false
+            } else {
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    if (!swiped) view.performClick()
+                    swiped = false
+                }
+                true
             }
         }
     }

@@ -25,6 +25,7 @@ internal class LibraryPages(
     private val mini: View,
     private val content: FrameLayout,
     private val tracks: () -> List<Track>,
+    private val allTracks: () -> List<Track>,
     private val favorites: () -> Set<String>,
     private val play: (List<Track>, Int) -> Unit,
     private val scan: () -> Unit,
@@ -42,6 +43,13 @@ internal class LibraryPages(
     private val hasLyricFolder: () -> Boolean,
     private val exportData: () -> Unit,
     private val importData: () -> Unit,
+    private val missingCount: () -> Int,
+    private val showMissing: () -> Unit,
+    private val forgetMissing: () -> Unit,
+    private val sortSongs: () -> Unit,
+    private val downloadSkin: (String?) -> Unit,
+    private val relinkMissing: (Track) -> Unit,
+    private val removeSkin: () -> Unit,
 ) {
     private val blue = 0xff1d9cfa.toInt()
     private val ink = 0xff454c50.toInt()
@@ -111,7 +119,7 @@ internal class LibraryPages(
     }
     private fun hideKeyboard() { (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(host.windowToken, 0); host.clearFocus() }
     private fun openLocal() { stack.clear(); host.visibility = View.GONE; restoreBase(); mini.visibility = View.VISIBLE; playerReturns.clear(); local() }
-    fun refresh() { if (stack.lastOrNull() in listOf("Recent play", "Favorite songs", "Search music")) { if (stack.lastOrNull() == "Search music") renderSearchResults() else render() } }
+    fun refresh() { if (stack.lastOrNull() in listOf("Recent play", "Favorite songs", "Search music", "Manage music") || stack.lastOrNull()?.startsWith("Playlist:") == true) { if (stack.lastOrNull() == "Search music") renderSearchResults() else render() } }
     fun save(out: Bundle) { out.putStringArrayList("routes", stack); out.putString("searchQuery", query); out.putBooleanArray("routePlayerReturns", playerReturns.toBooleanArray()); out.putString("scanStatus", scanStatus) }
     fun restore(state: Bundle?) {
         query = state?.getString("searchQuery").orEmpty()
@@ -136,6 +144,19 @@ internal class LibraryPages(
         bar.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
         val heading = if (route.startsWith("Playlist:")) playlists.firstOrNull { it.playlist.id == route.substringAfter(':') }?.playlist?.name ?: "Playlist" else route
         if (route != "Search music") bar.addView(label(heading, 20f, Color.WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+        if (route == "Audio Effect") bar.addView(Switch(activity).apply {
+            isChecked = org.ttpod.recreation.playback.EffectPreset.from(prefs.getString("effectPreset", null)) != org.ttpod.recreation.playback.EffectPreset.OFF
+            contentDescription = if (isChecked) "Turn audio effects off" else "Turn audio effects on"
+            setOnCheckedChangeListener { _, enabled ->
+                val current = org.ttpod.recreation.playback.EffectPreset.from(prefs.getString("effectPreset", null))
+                val next = if (enabled) prefs.getString("lastEffectPreset", "ROCK") ?: "ROCK" else "OFF"
+                prefs.edit().apply {
+                    if (!enabled && current != org.ttpod.recreation.playback.EffectPreset.OFF) putString("lastEffectPreset", current.name)
+                    putString("effectPreset", next)
+                }.apply()
+                render()
+            }
+        }, LinearLayout.LayoutParams(dp(78), dp(48)))
         host.addView(bar, LinearLayout.LayoutParams(-1, dp(48)))
         val scroll = ScrollView(activity).apply { isFillViewport = true }
         val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -163,9 +184,14 @@ internal class LibraryPages(
             }
             "Manage music" -> {
                 row(page, "Scan Media", "Find music on this device") { open("Scan Media") }
+                if (missingCount() > 0) {
+                    row(page, "Missing songs", "${missingCount()} unavailable entries; locate replacement files", showMissing)
+                    row(page, "Remove missing songs", "Remove their playlist and lyric records too", forgetMissing)
+                }
                 row(page, "Choose audio files", "Add files using the Android file picker", choose)
                 row(page, "Choose music folder", "Index this folder and its subfolders", chooseFolder)
                 row(page, "Local music", "${tracks().size} songs", ::openLocal)
+                row(page, "Sort songs", "Choose title, artist, folder or duration", sortSongs)
                 row(page, "Favorite songs", "${tracks().count { it.uri in favorites() }} songs") { open("Favorite songs") }
                 row(page, "Playlists", "${playlists.size} playlists") { open("Playlists") }
                 row(page, "Lyrics folder", if (hasLyricFolder()) "Folder selected" else "Choose a folder for automatic .lrc matching", chooseLyricFolder)
@@ -195,25 +221,43 @@ internal class LibraryPages(
                 row(page, "Local music", "Browse songs on this device", ::openLocal)
             }
             "Background & Skin" -> {
-                page.addView(View(activity).apply { setBackgroundResource(R.drawable.player_background) }, LinearLayout.LayoutParams(-1, dp(180)))
                 val selected = prefs.getString("playerSkin", "classic") ?: "classic"
+                val imported = installedSkins()
+                page.addView(View(activity).apply {
+                    val installed = imported.firstOrNull { it.id == selected }
+                    when {
+                        installed != null -> background = android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                            intArrayOf(installed.topColor, installed.bottomColor))
+                        selected == "violet" -> setBackgroundResource(R.drawable.player_background_violet)
+                        else -> setBackgroundResource(R.drawable.player_background)
+                    }
+                    contentDescription = "Selected skin preview"
+                }, LinearLayout.LayoutParams(-1, dp(180)))
                 row(page, "Classic blue", if (selected == "classic") "Selected" else "Built-in") {
                     prefs.edit().putString("playerSkin", "classic").apply(); applySkin("classic"); render()
                 }
                 row(page, "Midnight violet", if (selected == "violet") "Selected" else "Built-in") {
                     prefs.edit().putString("playerSkin", "violet").apply(); applySkin("violet"); render()
                 }
-                installedSkins().forEach { skin -> row(page, skin.name, if (selected == skin.id) "Selected • Imported" else "Imported") {
+                imported.forEach { skin -> row(page, skin.name, if (selected == skin.id) "Selected • Imported" else "Imported") {
                     prefs.edit().putString("playerSkin", skin.id).apply(); applySkin(skin.id); render()
                 } }
+                if (imported.isNotEmpty()) row(page, "Remove imported skin", "Delete a skin package from this device", removeSkin)
                 row(page, "Import skin package", "Choose a validated .zip package", chooseSkin)
+                if (imported.none { it.id == "boomtrack.ember" }) row(page, "Ember", "Download an original boomtrack color skin") { downloadSkin("https://raw.githubusercontent.com/xplorer1/ttpod/main/skins/boomtrack.ember.zip") }
+                if (imported.none { it.id == "boomtrack.pine" }) row(page, "Pine", "Download an original boomtrack color skin") { downloadSkin("https://raw.githubusercontent.com/xplorer1/ttpod/main/skins/boomtrack.pine.zip") }
+                row(page, "Download from URL", "Install another direct HTTPS skin package", { downloadSkin(null) })
                 note(page, "Skin packages are data-only: manifest.json plus an optional background.png. Invalid imports leave the current skin unchanged.")
             }
             "Audio Effect" -> {
                 val selected = org.ttpod.recreation.playback.EffectPreset.from(prefs.getString("effectPreset", null))
                 row(page, "Preset", if (selected == org.ttpod.recreation.playback.EffectPreset.OFF) "Original audio" else selected.name.replace('_', '-').lowercase().replaceFirstChar { it.uppercase() })
                 row(page, "Original audio", if (selected == org.ttpod.recreation.playback.EffectPreset.OFF) "Selected" else "Equalizer off") {
-                    prefs.edit().putString("effectPreset", org.ttpod.recreation.playback.EffectPreset.OFF.name).apply(); render()
+                    prefs.edit().apply {
+                        if (selected != org.ttpod.recreation.playback.EffectPreset.OFF) putString("lastEffectPreset", selected.name)
+                        putString("effectPreset", org.ttpod.recreation.playback.EffectPreset.OFF.name)
+                    }.apply(); render()
                 }
                 val presets = listOf("Rock", "Pop", "Dance", "Hip-Hop", "Classic", "Bass", "Vocal", "Concert")
                 presets.chunked(3).forEach { names ->
@@ -226,13 +270,42 @@ internal class LibraryPages(
                             val preset = org.ttpod.recreation.playback.EffectPreset.from(names[index].uppercase().replace('-', '_'))
                             tile.alpha = if (preset == selected) 1f else .72f
                             tile.contentDescription = "${names[index]} equalizer preset${if (preset == selected) ", selected" else ""}"
-                            tile.isFocusable = true; tile.setOnClickListener { prefs.edit().putString("effectPreset", preset.name).apply(); render() }
+                            tile.isFocusable = true; tile.setOnClickListener { prefs.edit().putString("effectPreset", preset.name).putString("lastEffectPreset", preset.name).apply(); render() }
                         }
                         line.addView(tile, LinearLayout.LayoutParams(0, dp(128), 1f))
                     }
                     page.addView(line)
                 }
-                note(page, "Ten software equalizer bands process this player's PCM. Presets use conservative headroom; custom band editing is not implemented yet.")
+                val custom = org.ttpod.recreation.playback.EffectPreset.customGains(prefs.getString("customEffectGains", null))
+                row(page, "Custom equalizer", if (selected == org.ttpod.recreation.playback.EffectPreset.CUSTOM) "Selected" else "Tune ten bands below") {
+                    prefs.edit().putString("effectPreset", org.ttpod.recreation.playback.EffectPreset.CUSTOM.name).putString("lastEffectPreset", "CUSTOM").apply(); render()
+                }
+                val frequencies = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+                frequencies.forEachIndexed { index, frequency ->
+                    val line = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), 0, dp(18), 0) }
+                    val value = label("${custom[index].toInt()} dB", 13f)
+                    line.addView(label("$frequency Hz", 13f), LinearLayout.LayoutParams(dp(68), dp(42)))
+                    line.addView(SeekBar(activity).apply {
+                        max = 12; progress = custom[index].toInt() + 6
+                        contentDescription = "$frequency Hz equalizer band, ${custom[index].toInt()} decibels"
+                        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                                value.text = "${progress - 6} dB"
+                                bar.contentDescription = "$frequency Hz equalizer band, ${progress - 6} decibels"
+                            }
+                            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                            override fun onStopTrackingTouch(bar: SeekBar) {
+                                custom[index] = (bar.progress - 6).toFloat()
+                                prefs.edit().putString("customEffectGains", custom.joinToString(","))
+                                    .putString("effectPreset", org.ttpod.recreation.playback.EffectPreset.CUSTOM.name)
+                                    .putString("lastEffectPreset", "CUSTOM").apply()
+                            }
+                        })
+                    }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                    line.addView(value, LinearLayout.LayoutParams(dp(46), dp(42)))
+                    page.addView(line)
+                }
+                note(page, "Custom gains are limited to ±6 dB. Changes apply to playback immediately.")
             }
             "Sleep Mode" -> {
                 val deadline = prefs.getLong("sleepDeadline", 0)
@@ -290,10 +363,11 @@ internal class LibraryPages(
     }
     private fun renderPlaylistSongs(page: LinearLayout, playlistId: String, entries: List<PlaylistEntry>) {
         while (page.childCount > 4) page.removeViewAt(page.childCount - 1)
-        val byUri = tracks().associateBy { it.uri }
+        val byUri = allTracks().associateBy { it.uri }
         val pairs = entries.mapNotNull { entry -> byUri[entry.trackUri]?.let { entry to it } }
         if (pairs.isEmpty()) { note(page, "This playlist is empty. Add songs from the song menu."); return }
-        row(page, "Play all", "${pairs.size} songs") { play(pairs.map { it.second }, 0) }
+        val playable = pairs.map { it.second }.filter { it.available }
+        if (playable.isNotEmpty()) row(page, "Play all", "${playable.size} available songs") { play(playable, 0) }
         val list = ListView(activity).apply { divider = android.graphics.drawable.ColorDrawable(0xffeeeeee.toInt()); dividerHeight = dp(1) }
         list.adapter = object : ArrayAdapter<Pair<PlaylistEntry, Track>>(activity, R.layout.song_row, R.id.songTitle, pairs) {
             override fun getView(position: Int, convertView: View?, container: ViewGroup): View = super.getView(position, convertView, container).apply {
@@ -304,9 +378,10 @@ internal class LibraryPages(
                 alpha = if (track.available) 1f else .55f
                 findViewById<View>(R.id.songMore).visibility = View.VISIBLE
                 findViewById<View>(R.id.songMore).setOnClickListener {
-                    val choices = buildList { if (position > 0) add("Move up"); if (position < pairs.lastIndex) add("Move down"); add("Remove from playlist") }
+                    val choices = buildList { if (!track.available) add("Locate missing file"); if (position > 0) add("Move up"); if (position < pairs.lastIndex) add("Move down"); add("Remove from playlist") }
                     android.app.AlertDialog.Builder(activity).setTitle(track.title).setItems(choices.toTypedArray()) { _, selected ->
                         activity.lifecycleScope.launch { when (choices[selected]) {
+                            "Locate missing file" -> relinkMissing(track)
                             "Move up" -> dao.movePlaylistEntry(playlistId, entry.position, entry.position - 1)
                             "Move down" -> dao.movePlaylistEntry(playlistId, entry.position, entry.position + 1)
                             else -> dao.deletePlaylistEntry(entry.id)
@@ -315,7 +390,7 @@ internal class LibraryPages(
                 }
             }
         }
-        list.setOnItemClickListener { _, _, index, _ -> if (pairs[index].second.available) play(pairs.map { it.second }, index) else Toast.makeText(activity, "This file is unavailable.", Toast.LENGTH_LONG).show() }
+        list.setOnItemClickListener { _, _, index, _ -> if (pairs[index].second.available) play(pairs.map { it.second }, index) else relinkMissing(pairs[index].second) }
         page.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
     }
     private fun renamePlaylist(playlist: Playlist) {

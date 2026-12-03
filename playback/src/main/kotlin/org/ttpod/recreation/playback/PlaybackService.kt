@@ -52,6 +52,7 @@ class PlaybackService : MediaSessionService() {
             ).build()
         }
         equalizer.setPreset(EffectPreset.from(uiPreferences.getString("effectPreset", null)))
+        equalizer.setCustomGains(EffectPreset.customGains(uiPreferences.getString("customEffectGains", null)))
         uiPreferences.registerOnSharedPreferenceChangeListener(preferenceListener)
         val callback = object : MediaSession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
@@ -146,6 +147,7 @@ class PlaybackService : MediaSessionService() {
 
     private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == "effectPreset") equalizer.setPreset(EffectPreset.from(prefs.getString(key, null)))
+        if (key == "customEffectGains") equalizer.setCustomGains(EffectPreset.customGains(prefs.getString(key, null)))
     }
 
     override fun dump(fd: java.io.FileDescriptor, writer: java.io.PrintWriter, args: Array<out String>?) {

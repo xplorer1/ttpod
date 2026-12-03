@@ -3,7 +3,7 @@
 A private, offline-first Android music player based on the remembered TTPod 8.4.1
 local-player experience. Original TTPod code, APKs and artwork are not part of the app.
 Online music catalogue and audio downloads are outside the current product scope.
-Network access is limited to explicit lyrics and future authorized skin downloads.
+Network access is limited to explicit lyric lookup and user-initiated skin downloads.
 
 - [Approved implementation plan](docs/IMPLEMENTATION_PLAN.md)
 - [Independent plan reviews](docs/PLAN_REVIEW.md)
@@ -11,11 +11,12 @@ Network access is limited to explicit lyrics and future authorized skin download
 - [Implementation progress and open gates](docs/PROGRESS.md)
 - [8.4.1 interface comparison and remaining differences](docs/acceptance/UI_FIDELITY.md)
 - [Reference baseline](docs/REFERENCE_VERSION.md)
+- [0.5.0 development acceptance and remaining work](docs/acceptance/VERSION_0_5_0.md)
 
 Three modules: `domain` (pure Kotlin parser/state), `playback` (Media3 service),
 and `app` (Views, library access and Room). The product name is boomtrack. The
-development package identity and release signing remain provisional; this repository
-does not claim an official TTPod affiliation.
+application ID remains a development namespace. The permanent update key is held by
+the user and is not in this repository. This repository does not claim an official TTPod affiliation.
 
 Music can be discovered through Android MediaStore, selected as individual files,
 or indexed recursively from a user-granted folder. boomtrack stores document references

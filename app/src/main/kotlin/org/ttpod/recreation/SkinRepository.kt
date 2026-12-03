@@ -9,6 +9,8 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class InstalledSkin(val id: String, val name: String, val topColor: Int, val bottomColor: Int, val background: File?)
 
@@ -16,10 +18,45 @@ data class InstalledSkin(val id: String, val name: String, val topColor: Int, va
 class SkinRepository(private val context: Context) {
     private val root get() = File(context.filesDir, "skins").apply { mkdirs() }
 
+    fun download(url: String): InstalledSkin {
+        val parsed = URL(url.trim())
+        require(parsed.protocol == "https" && parsed.userInfo == null) { "Use a direct HTTPS skin package URL." }
+        val connection = parsed.openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 20_000
+        val temporary = File.createTempFile("skin-download-", ".zip", context.cacheDir)
+        try {
+            require(connection.responseCode == 200) { "Skin server returned ${connection.responseCode}." }
+            require(connection.contentLengthLong in -1..10_485_760) { "Skin package exceeds 10 MiB." }
+            connection.inputStream.use { input -> temporary.outputStream().use { output ->
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    require(total <= 10_485_760) { "Skin package exceeds 10 MiB." }
+                    output.write(buffer, 0, read)
+                }
+            } }
+            return import(Uri.fromFile(temporary))
+        } finally {
+            connection.disconnect()
+            temporary.delete()
+        }
+    }
+
     fun installed(): List<InstalledSkin> = root.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".staging-") }
         .mapNotNull { readSkin(it) }.sortedBy { it.name.lowercase(Locale.ROOT) }
 
-    fun find(id: String): InstalledSkin? = readSkin(File(root, id))
+    fun find(id: String): InstalledSkin? = if (id.matches(Regex("[a-z0-9][a-z0-9._-]{2,63}"))) readSkin(File(root, id)) else null
+
+    fun remove(id: String): Boolean {
+        require(id.matches(Regex("[a-z0-9][a-z0-9._-]{2,63}"))) { "Invalid skin ID." }
+        val installed = File(root, id)
+        return installed.isDirectory && installed.deleteRecursively()
+    }
 
     fun import(uri: Uri): InstalledSkin {
         context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->

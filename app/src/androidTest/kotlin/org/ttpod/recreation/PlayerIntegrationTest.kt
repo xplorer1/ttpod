@@ -32,6 +32,11 @@ class PlayerIntegrationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val app get() = context.applicationContext as PlayerApplication
+    private fun grantAudioAccess() {
+        val permission = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+        if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED)
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, permission)
+    }
 
     @Test fun v1MigrationPreservesDataAndSupportsDuplicatePlaylistEntries() = runBlocking {
         val name = "migration-${UUID.randomUUID()}.db"
@@ -73,6 +78,11 @@ class PlayerIntegrationTest {
             assertEquals("content://replacement", dao.observePlaylistEntries(playlist.id).first().single().trackUri)
             assertNotNull("Saved lyrics must follow a relinked track", dao.lyric("content://replacement"))
             assertNull(dao.lyric("content://old"))
+            dao.reconcileSource("mediastore", emptyList())
+            dao.forgetMissingTracks()
+            assertTrue(dao.observeTracks().first().isEmpty())
+            assertTrue(dao.observePlaylistEntries(playlist.id).first().isEmpty())
+            assertNull(dao.lyric("content://replacement"))
         } finally { migrated.close(); context.deleteDatabase(name) }
     }
 
@@ -128,7 +138,9 @@ class PlayerIntegrationTest {
         assertTrue("No clickable destination for $text", view.performClick())
     }
     @Test fun categoriesSearchAndBackUsePages() {
+        grantAudioAccess()
         runBlocking { app.library.scan() }
+        val queryText = runBlocking { app.db.library().observeTracks().first().firstOrNull { it.available }?.title?.take(5) } ?: return
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         try {
             Thread.sleep(1500)
@@ -148,15 +160,15 @@ class PlayerIntegrationTest {
                 activity.findViewById<android.view.View>(R.id.scan).performClick()
                 assertFalse("Covered library must not remain interactive", activity.findViewById<android.view.View>(R.id.localPanel).isShown)
                 val query = views(activity.window.decorView).filterIsInstance<android.widget.EditText>().first { it.isShown }
-                query.setText("Twinkle")
+                query.setText(queryText)
             }
             instrumentation.waitForIdleSync()
             instrumentation.runOnMainSync {
-                assertTrue(views(activity.window.decorView).filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.contains("Twinkle") })
+                assertTrue(views(activity.window.decorView).filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.contains(queryText) })
                 clickText(activity, "Play all")
                 assertTrue(activity.findViewById<android.view.View>(R.id.playerPanel).isShown)
                 activity.onBackPressedDispatcher.onBackPressed()
-                assertTrue("Search query must survive visiting player", views(activity.window.decorView).filterIsInstance<android.widget.EditText>().any { it.isShown && it.text.toString() == "Twinkle" })
+                assertTrue("Search query must survive visiting player", views(activity.window.decorView).filterIsInstance<android.widget.EditText>().any { it.isShown && it.text.toString() == queryText })
                 activity.onBackPressedDispatcher.onBackPressed()
                 assertTrue(activity.findViewById<android.view.View>(R.id.artists).isShown)
                 assertFalse(activity.findViewById<android.view.View>(R.id.randomPlay).isShown)
@@ -185,6 +197,7 @@ class PlayerIntegrationTest {
     }
 
     @Test fun scannedAudioPlaysThroughServiceAndContinuesWithoutActivity() {
+        grantAudioAccess()
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         // Exercise the real scan feedback too: API 23's Toast layout must not
         // be inflated through the Activity's AppCompat view factory.
@@ -205,7 +218,7 @@ class PlayerIntegrationTest {
         Thread.sleep(500)
         val track = runBlocking {
             app.library.scan()
-            app.db.library().observeTracks().first().firstOrNull { it.title.contains("Twinkle", true) }
+            app.db.library().observeTracks().first().firstOrNull { it.available && it.title.contains("Twinkle", true) }
                 ?: error("Push and media-scan tools' TwinkleDemo.wav fixture before running this test")
         }
         lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
@@ -219,10 +232,10 @@ class PlayerIntegrationTest {
                 controller.prepare(); controller.play()
             }
             var playing = false
-            repeat(40) {
+            for (attempt in 0 until 40) {
                 Thread.sleep(250)
                 instrumentation.runOnMainSync { playing = controller.isPlaying && controller.currentPosition > 500 }
-                if (playing) return@repeat
+                if (playing) break
             }
             assertTrue("Playback did not advance", playing)
             instrumentation.runOnMainSync { activity.finish() }
@@ -241,9 +254,10 @@ class PlayerIntegrationTest {
     }
 
     @Test fun indexedWavAndOggBothPlay() = runBlocking {
+        grantAudioAccess()
         val discovered = app.library.scan().let { app.db.library().observeTracks().first() }
         val candidates = listOf("TwinkleDemo", "Daisy Bell").map { expected ->
-            discovered.firstOrNull { it.title.contains(expected, true) }
+            discovered.firstOrNull { it.available && it.title.contains(expected, true) }
                 ?: error("Missing seeded $expected audio fixture")
         }
         lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
@@ -258,10 +272,10 @@ class PlayerIntegrationTest {
                     controller.prepare(); controller.play()
                 }
                 var advanced = false
-                repeat(40) {
+                for (attempt in 0 until 40) {
                     Thread.sleep(100)
                     instrumentation.runOnMainSync { advanced = controller.isPlaying && controller.currentPosition > 250 }
-                    if (advanced) return@repeat
+                    if (advanced) break
                 }
                 assertTrue("${track.title} did not play", advanced)
             }

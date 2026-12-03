@@ -1,22 +1,22 @@
 ﻿# Implementation feature matrix
 
-Updated 2026-10-21. Implemented does not mean release accepted.
+Updated 2026-12-03. Implemented does not mean release accepted.
 Reference evidence: [REFERENCE_VERSION](REFERENCE_VERSION.md).
 Test evidence: [M1 acceptance](acceptance/M1.md).
 
 | ID | Feature / evidence label | Milestone | Implementation / remaining acceptance |
 | --- | --- | --- | --- |
 | REF | 8.4.1 identity, observed/user-confirmed | M0 | Baseline captured; identity decision and queue observation pending |
-| UI | Direct 8.4.1 screen reconstruction, observed/reconstructed | M2 | Main screens aligned at measured anchors; screenshots compared; secondary destinations and drawer implemented; exact art and full fidelity acceptance remain |
+| UI | Direct 8.4.1 screen reconstruction, observed/reconstructed | M2 | Main screens and secondary routes exist; effects screen gained the reference on/off control; the user accepted the current visual direction on 2026-12-03. Further exact art matching is optional. |
 | BUILD | CLI project, reconstruction | M1 | Debug/release/lint passed; API 23 installed/tested; API 37 blocked by system graphics crash |
-| LIB | Scan/folders/picker, platform adaptation | M1-3 | MediaStore scan, multi-file selection and recursive user-granted folder indexing implemented; successful rescans preserve organization for absent tracks; grant revocation, relink and scale acceptance remain |
+| LIB | Scan/folders/picker, platform adaptation | M1-3 | MediaStore scan, multi-file selection, folder indexing, sorting, explicit missing-file relink/removal and playlist visibility implemented; deleted files are hidden from normal browsing and rechecked on scan; grant revocation and 10k scale acceptance remain |
 | PLAY | Service/session/queue, reconstruction | M1-2 | Playback/background/checkpoint tested; queue reorder implemented; single-track force-stop recovery verified paused; broader lifecycle cases remain |
-| LRC | Parser/import/timeline, reconstruction | M2 | Parser/import preservation tested; real SAF picker and highlighted display verified; bounded discovery in a user-selected sidecar tree implemented; manual scroll/seek remains |
+| LRC | Parser/import/timeline, reconstruction | M2 | Parser/import preservation tested; sidecar discovery, corrected online search terms, full scrolling timed lyrics, line-tap seeking, highlight and delay exist; live provider availability and phone interaction acceptance remain |
 | ART | Embedded art/original fallback, reconstruction | M2 | Bounded async decode implemented; artwork fixtures remain |
-| ORG | Playlists/favorites/artists/albums/search | M3 | Room-backed playlists with duplicate ordered entries, rename/reorder/removal, favorites/search/history and category drill-down implemented; sorting and 10k scale remain |
-| SKIN | Classic/alternative/importer | M4 | Two built-ins plus constrained staged ZIP import with rollback passed on API 23; richer slots, preview/removal and fidelity acceptance remain |
-| DSP | PCM equalizer, reconstruction | M4 | Ten-band software presets and bit-exact bypass use the proven Media3 PCM path; response/headroom/listening/power acceptance remain |
-| VIS | Stage modes, reconstruction | M4/M6 | Live PCM waveform implemented; agreed identity set, FFT spectrum and fidelity acceptance remain |
-| ONLINE | Lyrics/skins versus music providers | Split | Explicit LRCLIB lookup remains; authorized skin catalog still needs a source and hosting; online music streaming/download is deferred |
-| DAILY | Widget/overlay/export/accessibility | M6 | Sleep timer, home-screen playback widget and JSON organization backup/restore implemented; floating overlay and full accessibility remain |
-| RELEASE | Hardware/performance/signed upgrade | M7 | Open; development build only |
+| ORG | Playlists/favorites/artists/albums/search | M3 | Room-backed playlists with duplicate ordered entries, rename/reorder/removal, favorites/search/history, category drill-down and song sorting implemented; 10k scale remains |
+| SKIN | Classic/alternative/importer | M4 | Two built-ins, selected-color preview, constrained ZIP import, direct HTTPS download and imported-skin removal implemented; two original packages are prepared in `skins/` but one-tap download requires publishing them; richer slots and fidelity acceptance remain |
+| DSP | PCM equalizer, reconstruction | M4 | Ten-band software presets, persistent custom gains and bit-exact bypass use the Media3 PCM path; five processor tests passed on the connected phone; response/headroom/listening/power acceptance remain |
+| VIS | Stage modes, reconstruction | M4/M6 | Third player page now draws ten player-PCM frequency bands; deterministic tone/silence tests pass; live visual, landscape and fidelity acceptance remain |
+| ONLINE | Lyrics/skins versus music providers | Split | Explicit LRCLIB and lyrics.ovh lookup plus editable search terms exist; first-party skin packages need publication for one-tap download; online music streaming/download is deferred |
+| DAILY | Widget/overlay/export/accessibility | M6 | Sleep timer, home-screen playback widget and JSON organization/settings backup/restore implemented; floating overlay and full accessibility remain |
+| RELEASE | Hardware/performance/signed upgrade | M7 | 0.5.0 debug build and focused phone tests passed; unsigned release packages with lint tasks excluded because required lint artifacts are unavailable in this environment; signed upgrade and long-device acceptance remain |

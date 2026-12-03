@@ -46,4 +46,15 @@ class EqualizerProcessorTest {
             processor.flush()
         }
     }
+
+    @Test fun customBandChangesAlterPcmAndOffRestoresBitExactOutput() {
+        val processor = EqualizerProcessor()
+        processor.configure(AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)); processor.flush()
+        val input = tone(1000.0)
+        processor.setCustomGains(FloatArray(10).apply { this[5] = 6f })
+        processor.setPreset(EffectPreset.CUSTOM)
+        assertFalse(input.contentEquals(process(processor, input)))
+        processor.setPreset(EffectPreset.OFF)
+        assertArrayEquals(input, process(processor, input))
+    }
 }

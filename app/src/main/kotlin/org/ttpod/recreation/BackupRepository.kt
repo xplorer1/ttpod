@@ -15,7 +15,10 @@ class BackupRepository(private val context: Context, private val dao: LibraryDao
         val root = JSONObject().put("format", "boomtrack-backup").put("version", 1)
         root.put("favorites", JSONArray(prefs.getStringSet("favorites", emptySet()).orEmpty()))
         root.put("settings", JSONObject().put("playerSkin", prefs.getString("playerSkin", "classic"))
-            .put("effectPreset", prefs.getString("effectPreset", "OFF")))
+            .put("effectPreset", prefs.getString("effectPreset", "OFF"))
+            .put("lastEffectPreset", prefs.getString("lastEffectPreset", "ROCK"))
+            .put("customEffectGains", prefs.getString("customEffectGains", null))
+            .put("songSort", prefs.getString("songSort", "title")))
         root.put("playlists", JSONArray().apply { dao.playlists().forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("createdAt", it.createdAt)) } })
         root.put("entries", JSONArray().apply { dao.playlistEntries().forEach { put(JSONObject().put("id", it.id).put("playlistId", it.playlistId).put("trackUri", it.trackUri).put("position", it.position)) } })
         context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(root.toString(2)) }
@@ -40,7 +43,10 @@ class BackupRepository(private val context: Context, private val dao: LibraryDao
         val settings = root.optJSONObject("settings") ?: JSONObject()
         prefs.edit().putStringSet("favorites", favorites)
             .putString("playerSkin", settings.optString("playerSkin", "classic"))
-            .putString("effectPreset", settings.optString("effectPreset", "OFF")).apply()
+            .putString("effectPreset", settings.optString("effectPreset", "OFF"))
+            .putString("lastEffectPreset", settings.optString("lastEffectPreset", "ROCK"))
+            .putString("customEffectGains", org.ttpod.recreation.playback.EffectPreset.customGains(settings.optString("customEffectGains", "")).joinToString(","))
+            .putString("songSort", settings.optString("songSort", "title").takeIf { it in setOf("title", "artist", "folder", "duration") } ?: "title").apply()
         val available = dao.observeTracks().first().map { it.uri }.toSet()
         return ImportSummary(playlists.size, entries.size, (entries.map { it.trackUri } + favorites).toSet().count { it !in available })
     }

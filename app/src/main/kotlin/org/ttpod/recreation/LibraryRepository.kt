@@ -11,29 +11,37 @@ import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.ttpod.recreation.domain.LrcParser
+import org.ttpod.recreation.domain.TrackNames
 
 class LibraryRepository(private val context: Context, val dao: LibraryDao) {
     data class FolderImportResult(val imported: Int, val skipped: Int)
 
     suspend fun scan(): Int = withContext(Dispatchers.IO) {
+        val permission = if (Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_AUDIO else android.Manifest.permission.READ_EXTERNAL_STORAGE
+        check(context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) { "Music access is not granted. Allow access before scanning." }
         val rows = mutableListOf<Track>()
         val volumes = if (Build.VERSION.SDK_INT >= 29) MediaStore.getExternalVolumeNames(context) else setOf("external")
         volumes.forEach { volume ->
             val collection = MediaStore.Audio.Media.getContentUri(volume)
             val path = if (Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA
-            val columns = arrayOf("_id", "title", "artist", "duration", path)
+            val columns = arrayOf("_id", "title", "artist", "duration", path, MediaStore.Audio.Media.DISPLAY_NAME)
             context.contentResolver.query(collection, columns, null, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val id = c.getLong(0)
                     val location = c.getString(4).orEmpty()
                     val uri = ContentUris.withAppendedId(collection, id)
+                    // MediaStore may retain a row briefly after its backing file is gone.
+                    // A readable descriptor is required before restoring it as available.
+                    val readable = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+                    if (!readable) continue
                     val indexedDuration = c.getLong(3)
                     // Android 16 can publish an audio row before (or without) filling duration.
                     // Verify the file itself so a valid song is not silently hidden forever.
                     val duration = if (indexedDuration > 0) indexedDuration else readDuration(uri)
                     if (duration <= 0) continue
+                    val names = TrackNames.resolve(c.getString(1), c.getString(2), c.getString(5).orEmpty())
                     rows.add(Track("media:$volume:$id", uri.toString(),
-                        c.getString(1).orEmpty().ifBlank { "Untitled" }, c.getString(2).orEmpty().replace("<unknown>", "Unknown artist"),
+                        names.title, names.artist,
                         if (Build.VERSION.SDK_INT >= 29) location else location.substringBeforeLast('/', "Music"), duration, "mediastore"))
                 }
             }
@@ -52,11 +60,11 @@ class LibraryRepository(private val context: Context, val dao: LibraryDao) {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
-            val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: name
-            val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Unknown artist"
+            val names = TrackNames.resolve(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST), name)
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
             require(duration > 0) { "This file has no readable audio duration." }
-            dao.saveTracks(listOf(Track("document:$uri", uri.toString(), title, artist, folder, duration, source)))
+            dao.saveTracks(listOf(Track("document:$uri", uri.toString(), names.title, names.artist, folder, duration, source)))
         } finally { retriever.release() }
     }
 
@@ -120,10 +128,11 @@ class LibraryRepository(private val context: Context, val dao: LibraryDao) {
             retriever.setDataSource(context, uri)
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
             if (duration <= 0) return null
+            val names = TrackNames.resolve(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST), name)
             Track(
                 "document:$uri", uri.toString(),
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.ifBlank { null } ?: name.substringBeforeLast('.', name),
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.ifBlank { null } ?: "Unknown artist",
+                names.title, names.artist,
                 folder.ifBlank { "Music folder" }, duration, source
             )
         } catch (_: RuntimeException) { null }

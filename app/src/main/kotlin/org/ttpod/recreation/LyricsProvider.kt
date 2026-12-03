@@ -25,7 +25,7 @@ class FallbackLyricsProvider(
                 failures += error.message ?: provider.javaClass.simpleName
             }
         }
-        if (failures.size == providers.size) error(failures.joinToString(" "))
+        if (failures.isNotEmpty()) error("No match from available providers. ${failures.joinToString(" ")}")
         return null
     }
 }
@@ -37,7 +37,7 @@ class LrclibLyricsProvider : LyricsProvider {
         val endpoint = "https://lrclib.net/api/get?track_name=${encode(track.title)}&artist_name=${encode(track.artist)}&duration=${(track.duration / 1000).coerceIn(1, 3600)}"
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000; connection.readTimeout = 15_000
-        connection.setRequestProperty("Lrclib-Client", "boomtrack/0.4.1 (private Android client)")
+        connection.setRequestProperty("Lrclib-Client", "boomtrack/0.5.0 (private Android client)")
         try {
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_FOUND -> return search(track)
@@ -57,7 +57,7 @@ class LrclibLyricsProvider : LyricsProvider {
         val endpoint = "https://lrclib.net/api/search?track_name=${encode(track.title)}&artist_name=${encode(track.artist)}"
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000; connection.readTimeout = 15_000
-        connection.setRequestProperty("Lrclib-Client", "boomtrack/0.4.1 (private Android client)")
+        connection.setRequestProperty("Lrclib-Client", "boomtrack/0.5.0 (private Android client)")
         try {
             if (connection.responseCode !in 200..299) return null
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -91,7 +91,7 @@ class LyricsOvhProvider : LyricsProvider {
         val endpoint = "https://api.lyrics.ovh/v1/${encode(track.artist)}/${encode(track.title)}"
         val connection = URL(endpoint).openConnection() as HttpURLConnection
         connection.connectTimeout = 10_000; connection.readTimeout = 15_000
-        connection.setRequestProperty("User-Agent", "boomtrack/0.4.1 (private Android client)")
+        connection.setRequestProperty("User-Agent", "boomtrack/0.5.0 (private Android client)")
         try {
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_FOUND -> return null

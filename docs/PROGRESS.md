@@ -1,6 +1,6 @@
 ﻿# Implementation progress
 
-Updated 2026-10-21. Work is authorized by the instruction to proceed.
+Updated 2026-12-03. Work is authorized by the instruction to proceed.
 The approved plan and review hashes remain unchanged.
 
 ## Implemented development foundation
@@ -23,13 +23,13 @@ The approved plan and review hashes remain unchanged.
   the resulting order. A second built-in player skin is selectable and persisted.
 - Room-backed playlists support creation, duplicate ordered entries, playback and deletion.
   The explicit v1-to-v3 migration preserves existing tracks, lyrics and queue state.
-- Successful MediaStore rescans mark missing files unavailable without deleting their
-  playlist membership or lyric selection.
+- MediaStore rescans check file readability and mark missing files unavailable without
+  deleting organization; missing songs can be relinked or explicitly removed.
 - Constrained data-only skin ZIP import uses staged validation and rollback. Packages
   support a manifest, colors and an optional bounded PNG background.
-- A ten-band software PCM equalizer provides eight presets and unity bypass. The third
-  player page renders a live waveform from the same lock-free PCM path.
-- Explicit LRCLIB lookup can save a confirmed synchronized/plain result for offline use.
+- A ten-band software PCM equalizer provides eight presets, custom gains and unity bypass.
+  The third player page renders an audio-reactive ten-band spectrum from player PCM.
+- Explicit LRCLIB and lyrics.ovh lookup can save a confirmed result for offline use.
   Local launch and playback never initiate provider requests.
 - Private-use branding now identifies the app as `boomtrack` while retaining the
   development application ID so existing installs upgrade in place.
@@ -38,49 +38,28 @@ The approved plan and review hashes remain unchanged.
 - A user-selected lyrics folder supports bounded sidecar LRC discovery and offline import.
 - A home-screen widget exposes the current track plus play/pause and next controls through
   the existing media session.
-- JSON backup/export restores playlists, favorites, selected skin and equalizer preset;
+- JSON backup/export restores playlists, favorites, selected skin, sorting and equalizer settings;
   media files remain external and missing URIs are reported during restore.
 - A user-granted music folder can now be indexed recursively without copying the audio;
   its durable document grant supports later playback and rescanning.
-- The active 0.4 scope is local-music-first. Explicit LRCLIB lookup remains available;
-  online music streaming/download is deferred. A downloadable skin catalog still needs
-  original or redistribution-authorized packages and a hosting source.
+- The active 0.5 scope is local-music-first. Online music streaming/download is deferred.
+  Two original skin packages and direct HTTPS installation are implemented; one-tap
+  links need those files published on the public repository.
 
 ## Verified
 
-- Seven domain tests passed.
-- Android 6/API 23: the previous six deterministic app integration tests, four PCM/EQ tests and one
-  explicit live LRCLIB provider test passed. The recreated AVD caught and verified the
-  fix for an API 23 custom-view inflation crash.
-- Debug and optimized unsigned release builds passed.
-- Latest UI build: zero lint errors, 167 warnings (localization, accessibility,
-  style and dependency notices remain). Debug and optimized release compile.
-- Latest UI regression: seven app and four PCM/EQ device tests passed on API 23;
-  coverage includes scan/navigation, migration, playlists, missing files, skin rollback,
-  persisted listening history, timer behavior and equalizer processing.
-- The expanded suite includes passing backup/restore and playlist-edit assertions.
-- Manual UI checks passed for page swipe, saved favorites and queue append/remove.
-- Real system-picker LRC import, highlighted lyric display and paused recovery
-  after force-stop/relaunch verified manually on API 23.
-- Android 17/API 37 is blocked by a system graphics crash before app install.
+- Domain tests and the 0.5.0 debug/test APK builds passed. The focused app and PCM
+  processor tests passed on the connected SM-N986U1. A generated WAV played through
+  the service after the Activity closed and obeyed the sleep timer.
+- An optimized unsigned release APK packaged when unavailable lint tasks were excluded.
+  This does not satisfy the full release gate.
+- Earlier API 23 evidence remains recorded in [M1](acceptance/M1.md); current
+  verification and its limits are in [0.5.0 acceptance](acceptance/VERSION_0_5_0.md).
 
 ## Open gates
 
-G0: proposed full identity set awaits user selection. Reference home/library/player
-and basic queue states were captured; deeper behavior remains incomplete.
-See [IDENTITY_SET](IDENTITY_SET.md).
-
-G1: current-platform device verification is blocked; broader SAF grant/revocation
-checks and model review remain. No milestone gate is claimed passed.
-
-G2: lyric scroll/seek,
-layout/fidelity/accessibility, physical listening, format/lifecycle and long
-screen-off checks remain. This build is a foundation demo, not an accepted alpha.
-
-M3-M7 remain incomplete. Playlist editing, missing-file state, skin import, EQ/waveform,
-sidecar discovery, a widget and organization backup now exist. Sorting,
-scale/relink, skin format depth, measured audio quality, the agreed visualizer identity set,
-floating lyrics, accessibility, device coverage and release signing remain. Online artwork,
-music providers and downloads are deferred product scope rather than release blockers.
-
-See [M1 evidence](acceptance/M1.md) for actual checks and limitations.
+Visual fidelity on the user's phone, published skin packages, signed upgrade,
+current-Android coverage, accessible large-text interaction, 10k-track scale,
+long Bluetooth/screen-off listening, and measured EQ headroom/power remain.
+Floating lyrics remain unimplemented. Online music providers and downloads are
+deferred by user decision.

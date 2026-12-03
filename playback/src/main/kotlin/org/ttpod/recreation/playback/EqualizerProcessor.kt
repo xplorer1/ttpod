@@ -20,17 +20,30 @@ enum class EffectPreset(val gains: FloatArray) {
     CLASSIC(floatArrayOf(4f, 3f, 2f, 1f, -1f, -1f, 0f, 2f, 3f, 4f)),
     BASS(floatArrayOf(6f, 5f, 3f, 1f, 0f, -1f, -2f, -2f, -1f, 0f)),
     VOCAL(floatArrayOf(-2f, -2f, -1f, 1f, 4f, 5f, 4f, 2f, 0f, -1f)),
-    CONCERT(floatArrayOf(3f, 2f, 0f, 1f, 3f, 3f, 1f, 0f, 2f, 3f));
+    CONCERT(floatArrayOf(3f, 2f, 0f, 1f, 3f, 3f, 1f, 0f, 2f, 3f)),
+    CUSTOM(FloatArray(10));
 
-    companion object { fun from(value: String?) = entries.firstOrNull { it.name == value } ?: OFF }
+    companion object {
+        fun from(value: String?) = entries.firstOrNull { it.name == value } ?: OFF
+        fun customGains(value: String?): FloatArray = value?.split(',')?.takeIf { it.size == 10 }
+            ?.map { it.toFloatOrNull()?.takeIf(Float::isFinite)?.coerceIn(-6f, 6f) ?: 0f }
+            ?.toFloatArray() ?: FloatArray(10)
+    }
 }
 
 /** Lock-free, single-producer waveform buffer read by the visible player page. */
 object WaveformBus {
-    private val samples = FloatArray(512)
+    private val samples = FloatArray(2048)
     private val cursor = AtomicInteger()
+    @Volatile var sampleRate = 48_000
+        private set
+    @Volatile private var lastWrittenNs = 0L
+    fun configure(rate: Int) { sampleRate = rate; clear() }
+    fun clear() { samples.fill(0f); cursor.set(0); lastWrittenNs = 0L }
+    fun markActive() { lastWrittenNs = System.nanoTime() }
     fun write(value: Float) { val index = cursor.getAndIncrement(); samples[index and (samples.size - 1)] = value }
     fun snapshot(): FloatArray {
+        if (System.nanoTime() - lastWrittenNs > 250_000_000L) return FloatArray(samples.size)
         val end = cursor.get(); return FloatArray(samples.size) { samples[(end + it) and (samples.size - 1)] }
     }
 }
@@ -38,26 +51,35 @@ object WaveformBus {
 @UnstableApi
 class EqualizerProcessor : BaseAudioProcessor() {
     @Volatile private var requested = EffectPreset.OFF
+    @Volatile private var requestedCustom = FloatArray(10)
+    @Volatile private var customRevision = 0
     private var active = EffectPreset.OFF
+    private var activeRevision = -1
     private var sampleRate = 0
     private var channels = 0
     private var filters = emptyArray<Biquad>()
     private var waveformDivider = 0
 
     fun setPreset(preset: EffectPreset) { requested = preset }
+    fun setCustomGains(gains: FloatArray) {
+        require(gains.size == 10)
+        requestedCustom = gains.map { it.coerceIn(-6f, 6f) }.toFloatArray()
+        customRevision++
+    }
 
     override fun onConfigure(input: AudioFormat): AudioFormat {
         if (input.encoding != C.ENCODING_PCM_16BIT || input.channelCount !in 1..8) return AudioFormat.NOT_SET
         sampleRate = input.sampleRate; channels = input.channelCount
+        WaveformBus.configure(sampleRate)
         rebuild(requested)
         return input
     }
 
-    override fun onFlush() { filters.forEach { it.reset() }; waveformDivider = 0 }
+    override fun onFlush() { filters.forEach { it.reset() }; waveformDivider = 0; WaveformBus.clear() }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
-        if (active != requested) rebuild(requested)
+        if (active != requested || (requested == EffectPreset.CUSTOM && activeRevision != customRevision)) rebuild(requested)
         val output = replaceOutputBuffer(inputBuffer.remaining()).order(inputBuffer.order())
         val enabled = active != EffectPreset.OFF
         var channel = 0
@@ -66,7 +88,10 @@ class EqualizerProcessor : BaseAudioProcessor() {
             var value = if (enabled) raw * 0.5f else raw
             if (enabled) for (band in 0 until 10) value = filters[band * channels + channel].process(value)
             output.putShort(value.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort())
-            if (channel == 0 && waveformDivider++ and 7 == 0) WaveformBus.write(value / 32768f)
+            if (channel == 0) {
+                WaveformBus.write(value / 32768f)
+                if (waveformDivider++ and 255 == 0) WaveformBus.markActive()
+            }
             channel = (channel + 1) % channels
         }
         output.flip()
@@ -74,8 +99,10 @@ class EqualizerProcessor : BaseAudioProcessor() {
 
     private fun rebuild(preset: EffectPreset) {
         active = preset
+        activeRevision = customRevision
+        val gains = if (preset == EffectPreset.CUSTOM) requestedCustom else preset.gains
         val frequencies = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
-        filters = Array(10 * channels) { index -> Biquad.peaking(sampleRate.toFloat(), frequencies[index / channels].coerceAtMost(sampleRate * .45f), preset.gains[index / channels]) }
+        filters = Array(10 * channels) { index -> Biquad.peaking(sampleRate.toFloat(), frequencies[index / channels].coerceAtMost(sampleRate * .45f), gains[index / channels]) }
     }
 
     private class Biquad(private val b0: Float, private val b1: Float, private val b2: Float, private val a1: Float, private val a2: Float) {
