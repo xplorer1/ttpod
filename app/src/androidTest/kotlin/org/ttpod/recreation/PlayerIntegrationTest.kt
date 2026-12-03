@@ -108,6 +108,21 @@ class PlayerIntegrationTest {
         }
     }
 
+    @Test fun publishedSkinsDownloadOnPhone() {
+        val repository = SkinRepository(context)
+        for (name in listOf("ember", "pine")) {
+            val id = "boomtrack.$name"
+            repository.remove(id)
+            try {
+                val skin = repository.download("https://raw.githubusercontent.com/xplorer1/ttpod/main/skins/$id.zip")
+                assertEquals(id, skin.id)
+                assertNotNull(repository.find(id))
+            } finally {
+                repository.remove(id)
+            }
+        }
+    }
+
     @Test fun backupRoundTripRestoresOrganizationAndReportsMissingFiles() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
         val file = File(context.cacheDir, "boomtrack-backup-${UUID.randomUUID()}.json")

@@ -43,8 +43,7 @@ The approved plan and review hashes remain unchanged.
 - A user-granted music folder can now be indexed recursively without copying the audio;
   its durable document grant supports later playback and rescanning.
 - The active 0.5 scope is local-music-first. Online music streaming/download is deferred.
-  Two original skin packages and direct HTTPS installation are implemented; one-tap
-  links need those files published on the public repository.
+  Two original skin packages are published for one-tap HTTPS installation.
 
 ## Verified
 
@@ -58,8 +57,8 @@ The approved plan and review hashes remain unchanged.
 
 ## Open gates
 
-Visual fidelity on the user's phone, published skin packages, signed upgrade,
-current-Android coverage, accessible large-text interaction, 10k-track scale,
+The user accepted the current visual direction. Signed upgrade, current-Android
+coverage, accessible large-text interaction, 10k-track scale,
 long Bluetooth/screen-off listening, and measured EQ headroom/power remain.
 Floating lyrics remain unimplemented. Online music providers and downloads are
 deferred by user decision.

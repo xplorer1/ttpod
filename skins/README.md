@@ -1,3 +1,3 @@
 # Original boomtrack skin packages
 
-These two color skins are created for this project and contain only a validated `manifest.json`; no TTPod assets are included. Install with Background & Skin > Import skin package. Once this directory is published on a public HTTPS host, its direct ZIP URLs also work with Background & Skin > Download skin.
+These two color skins are created for this project and contain only a validated `manifest.json`; no TTPod assets are included. Install with Background & Skin > Ember or Pine, or import the ZIP manually. The app downloads the packages from this repository's public `main` branch over HTTPS.
