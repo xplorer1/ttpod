@@ -13,7 +13,8 @@ TTPod 8.4.1 is the visual reference. The accepted MY and full-player layouts are
 | Manage / library actions | Management page linking scanning, Android file import, a sidecar-lyrics folder, local music, and favorites |
 | Scan Media | Dedicated scan page with real scan status/results and local-library return |
 | Audio / MV download | Separate completed/in-progress views with honest empty and provider-unavailable states |
-| Discovery / Recommendations | Destination pages explaining the unavailable service and linking local music |
+| Discovery | Online search, playback, and download through the shared player |
+| Recommend | Music exploration landing shelf from public YouTube search results; no account-based personalization |
 | Settings | Navigable local settings index and About page |
 | Sleep Mode | Preset/custom timers; playback service pauses when deadline is reached; cancellation available |
 | Playlists | Creates and renames Room-backed local playlists; song menus add duplicate ordered entries; playlist page plays, reorders, removes entries or deletes the list |

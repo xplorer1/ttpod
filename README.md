@@ -3,7 +3,9 @@
 A private, offline-first Android music player based on the remembered TTPod 8.4.1
 local-player experience. Original TTPod code, APKs and artwork are not part of the app.
 The optional Discovery page searches YouTube through NewPipe Extractor and can play or
-download a selected audio stream. Local listening remains available without network.
+download a selected audio stream. Recommend shows an artwork-led shelf of public
+YouTube search results and genre shortcuts; it is not personalized. Local listening
+remains available without network.
 
 - [Approved implementation plan](docs/IMPLEMENTATION_PLAN.md)
 - [Independent plan reviews](docs/PLAN_REVIEW.md)

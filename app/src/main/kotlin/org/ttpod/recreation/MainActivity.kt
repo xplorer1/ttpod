@@ -199,7 +199,9 @@ class MainActivity : AppCompatActivity() {
         binding.libraryActions.setOnClickListener { libraryMenu() }
         binding.search.setOnClickListener { searchLibrary() }
         binding.discoveryTab.setOnClickListener { startActivity(Intent(this, OnlineMusicActivity::class.java)) }
-        binding.recommendTab.setOnClickListener { unavailable("Recommendations") }
+        binding.recommendTab.setOnClickListener {
+            startActivity(Intent(this, OnlineMusicActivity::class.java).putExtra(OnlineMusicActivity.EXTRA_SHOW_RECOMMEND, true))
+        }
         binding.audioDownloads.setOnClickListener { startActivity(Intent(this, OnlineMusicActivity::class.java)) }
         binding.videoDownloads.setOnClickListener { unavailable("Music video downloads") }
         binding.recentMusic.setOnClickListener { pages.open("Recent play") }

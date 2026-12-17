@@ -1,10 +1,10 @@
 # Online music in boomtrack: implementation plan
 
-Status: implementation in progress, 2026-12-03. Debug phone testing has confirmed YouTube search, stream resolution, Media3 playback, and one M4A download. Signed release acceptance remains open.
+Status: search, playback, and download were phone-tested in 0.6.0. The 0.6.1 Recommend landing shelf uses public YouTube search; its source returned results in a live phone probe on 2026-12-17. Visual and interaction acceptance is still pending.
 
 ## Outcome and scope
 
-From boomtrack, search an online catalogue, tap a result to play it immediately through the existing player, or download its audio so it appears in the local library. Preserve offline local playback and the current classic interface. Start with YouTube results; NewPipe Extractor does not document YouTube Music as a separate supported service, so that is a later spike rather than a first-slice promise. Do not promise that every result is playable or downloadable. Do not build a server, account system, recommendation feed, video player, or broad yt-dlp command UI.
+From boomtrack, search an online catalogue, tap a result to play it immediately through the existing player, or download its audio so it appears in the local library. Preserve offline local playback and the current classic interface. Start with YouTube results. Do not promise that every result is playable or downloadable. Do not build a server, account system, personalized recommendation engine, video player, or broad yt-dlp command UI. The later Recommend tab presents public search results for music exploration with artwork and genre shortcuts. The extractor's chart kiosk and YouTube Music song filter were tried on the connected phone but returned empty; the landing shelf does not claim either chart status or personalization.
 
 The user's instruction is to prioritize this narrow journey over extensive reliability work. A failed request still needs a clear error and retry action; it must not break local playback or corrupt the queue.
 

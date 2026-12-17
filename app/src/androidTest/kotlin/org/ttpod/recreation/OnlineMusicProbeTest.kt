@@ -7,6 +7,11 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class OnlineMusicProbeTest {
+    @Test fun exploreMusicReturnsResultsOnPhone() {
+        val results = OnlineMusicSource().exploreMusic()
+        assertTrue("Explore music returned no results", results.isNotEmpty())
+    }
+
     @Test fun searchAndResolveAudioOnPhone() {
         val source = OnlineMusicSource()
         val results = source.search("Florence and the Machine Shake It Out")

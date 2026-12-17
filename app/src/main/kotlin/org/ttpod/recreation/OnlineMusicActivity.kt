@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -17,6 +19,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
@@ -36,8 +40,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.ttpod.recreation.playback.PlaybackService
+import java.net.URL
 
 class OnlineMusicActivity : AppCompatActivity() {
+    companion object { const val EXTRA_SHOW_RECOMMEND = "org.ttpod.recreation.SHOW_RECOMMEND" }
     private val source = OnlineMusicSource()
     private var searchJob: Job? = null
     private lateinit var status: TextView
@@ -48,6 +54,7 @@ class OnlineMusicActivity : AppCompatActivity() {
     private val blue = 0xff1d9cfa.toInt()
     private val ink = 0xff454c50.toInt()
     private var pendingDownload: OnlineSong? = null
+    private val recommendationHome get() = intent.getBooleanExtra(EXTRA_SHOW_RECOMMEND, false)
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         pendingDownload?.let(::startDownload); pendingDownload = null
     }
@@ -60,7 +67,7 @@ class OnlineMusicActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
         val header = LinearLayout(this).apply { setBackgroundColor(blue); gravity = Gravity.CENTER_VERTICAL }
         header.addView(icon(R.drawable.ic_classic_back, "Back", Color.WHITE) { finish() }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        header.addView(label("Online music", 20f, Color.WHITE), LinearLayout.LayoutParams(0, -1, 1f))
+        header.addView(label(if (recommendationHome) "Recommend" else "Online music", 20f, Color.WHITE), LinearLayout.LayoutParams(0, -1, 1f))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(48)))
 
         val searchBar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(8), dp(12), dp(8)) }
@@ -71,8 +78,27 @@ class OnlineMusicActivity : AppCompatActivity() {
         searchBar.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         searchBar.addView(icon(R.drawable.ic_classic_search, "Search online music", blue) { runSearch(input.text.toString()) }, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(searchBar)
+        if (recommendationHome) {
+            val shortcuts = LinearLayout(this).apply { setPadding(dp(12), dp(4), dp(12), dp(12)) }
+            listOf("Afrobeats", "Pop", "Indie", "Jazz").forEach { term ->
+                val chip = label(term, 14f, blue).apply {
+                    gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(22).toFloat()
+                        setColor(0xffeff8ff.toInt())
+                        setStroke(dp(1), 0xffc9e9ff.toInt())
+                    }
+                    setOnClickListener { input.setText(term); runSearch(term) }
+                }
+                shortcuts.addView(chip, LinearLayout.LayoutParams(-2, dp(38)).apply { setMargins(dp(5), 0, dp(5), 0) })
+            }
+            root.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(shortcuts)
+            })
+        }
         root.addView(divider())
-        status = label("Search for a song to play or download.", 13f, 0xff888888.toInt()).apply {
+        status = label(if (recommendationHome) "Loading music to explore…" else "Search for a song to play or download.", 13f, 0xff888888.toInt()).apply {
             setPadding(dp(18), dp(12), dp(18), dp(12)); minHeight = dp(44)
         }
         root.addView(status)
@@ -96,6 +122,7 @@ class OnlineMusicActivity : AppCompatActivity() {
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         future.addListener({ runCatching { future.get() }.onSuccess { controller = it; updateMini() } }, mainExecutor)
+        if (recommendationHome) loadHomeFeed()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -131,8 +158,78 @@ class OnlineMusicActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadHomeFeed() {
+        searchJob?.cancel()
+        results.removeAllViews()
+        status.text = "Loading music to explore…"
+        searchJob = lifecycleScope.launch {
+            val found = runCatching { withContext(Dispatchers.IO) { source.exploreMusic() } }
+            found.onSuccess { songs ->
+                results.removeAllViews()
+                if (songs.isEmpty()) {
+                    status.text = "No music results are available right now."
+                    showRetry()
+                } else {
+                    status.text = "YouTube search results · not personalized"
+                    val heading = LinearLayout(this@OnlineMusicActivity).apply {
+                        gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(4), dp(8), dp(4))
+                    }
+                    heading.addView(label("Music to explore", 20f, ink), LinearLayout.LayoutParams(0, dp(52), 1f))
+                    heading.addView(icon(R.drawable.ic_classic_repeat, "Refresh music results", blue) { loadHomeFeed() },
+                        LinearLayout.LayoutParams(dp(48), dp(48)))
+                    results.addView(heading)
+                    songs.take(30).forEach(::addResult)
+                }
+            }.onFailure {
+                if (it !is CancellationException) {
+                    status.text = "Music results could not load. Check your connection and try again."
+                    showRetry()
+                }
+            }
+        }
+    }
+
+    private fun showRetry() {
+        results.addView(label("Retry", 16f, blue).apply {
+            gravity = Gravity.CENTER; minHeight = dp(56)
+            setOnClickListener { loadHomeFeed() }
+        })
+    }
+
     private fun addResult(song: OnlineSong) {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(18), 0, dp(8), 0) }
+        val artwork = ImageView(this).apply {
+            setImageResource(R.drawable.classic_disc)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = null
+        }
+        row.addView(artwork, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(12) })
+        song.thumbnailUrl?.takeIf { it.startsWith("https://") }?.let { url ->
+            lifecycleScope.launch {
+                val bitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val connection = URL(url).openConnection().apply { connectTimeout = 5_000; readTimeout = 5_000 }
+                        connection.getInputStream().use { stream ->
+                            val bytes = ByteArray(512 * 1024)
+                            var size = 0
+                            while (size < bytes.size) {
+                                val read = stream.read(bytes, size, bytes.size - size)
+                                if (read <= 0) break
+                                size += read
+                            }
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(bytes, 0, size, bounds)
+                            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                                bounds.outWidth.toLong() * bounds.outHeight > 24_000_000) null
+                            else BitmapFactory.decodeByteArray(bytes, 0, size, BitmapFactory.Options().apply {
+                                inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 128).coerceAtLeast(1)
+                            })
+                        }
+                    }.getOrNull()
+                }
+                if (bitmap != null && artwork.isAttachedToWindow) artwork.setImageBitmap(bitmap)
+            }
+        }
         val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         words.addView(label(song.title, 16f, ink).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         words.addView(label("${song.artist} · ${song.durationSeconds / 60}:${(song.durationSeconds % 60).toString().padStart(2, '0')}", 12f, 0xff888888.toInt()).apply {

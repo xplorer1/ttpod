@@ -12,7 +12,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class OnlineSong(val sourceUrl: String, val title: String, val artist: String, val durationSeconds: Long)
+data class OnlineSong(val sourceUrl: String, val title: String, val artist: String, val durationSeconds: Long, val thumbnailUrl: String? = null)
 data class OnlineAudio(val url: String, val mimeType: String, val extension: String, val title: String, val artist: String)
 
 /** All methods perform network I/O and must be called off the main thread. */
@@ -23,8 +23,16 @@ class OnlineMusicSource {
         val handler = ServiceList.YouTube.searchQHFactory.fromQuery(query.trim())
         return SearchInfo.getInfo(ServiceList.YouTube, handler).relatedItems
             .filterIsInstance<StreamInfoItem>()
-            .map { OnlineSong(it.url, it.name, it.uploaderName.orEmpty(), it.duration) }
+            .map(::song)
     }
+
+    /** A public search shelf; the extractor does not provide a working personalized feed. */
+    fun exploreMusic(): List<OnlineSong> = search("official music video")
+
+    private fun song(item: StreamInfoItem) = OnlineSong(
+        item.url, item.name, item.uploaderName.orEmpty(), item.duration,
+        item.thumbnails.firstOrNull { it.url.startsWith("https://") }?.url
+    )
 
     fun audio(sourceUrl: String): OnlineAudio {
         require(sourceUrl.startsWith("https://www.youtube.com/watch?") || sourceUrl.startsWith("https://youtu.be/")) { "Unsupported source" }
